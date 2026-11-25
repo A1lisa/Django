@@ -23,11 +23,12 @@ from shop import views
 
 from rest_framework.routers import DefaultRouter
 
-from shop.api import FlowerCategoryViewSet, ProductViewSet, CustomerViewSet, OrderViewSet, OrderItemViewSet, SubViewSet
+from shop.api import FlowerCategoryViewSet, ProductViewSet, ProductPhotoViewSet, CustomerViewSet, OrderViewSet, OrderItemViewSet, SubViewSet
 
 router = DefaultRouter()
 router.register("FlowerCategory", FlowerCategoryViewSet, basename='FlowerCategory')
 router.register("Product", ProductViewSet, basename='Product')
+router.register("ProductPhoto", ProductPhotoViewSet, basename='ProductPhoto')
 router.register("Customer", CustomerViewSet, basename='Customer')
 router.register("Order", OrderViewSet, basename='Order')
 router.register("OrderItem", OrderItemViewSet, basename='OrderItem')

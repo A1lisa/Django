@@ -1,8 +1,9 @@
+from rest_framework import viewsets
 from rest_framework.viewsets import GenericViewSet
 from rest_framework import mixins
 
-from shop.models import Product, OrderItem, Order, Customer, SubscriptionLog, FlowerCategory
-from shop.serializers import ProductSerializer, OrderItemSerializer, OrderSerializer, CustomerSerializer, SubscriptionLogSerializer, FlowerCategorySerializer
+from shop.models import Product, ProductPhoto, OrderItem, Order, Customer, SubscriptionLog, FlowerCategory
+from shop.serializers import ProductSerializer, ProductPhotoSerializer, OrderItemSerializer, OrderSerializer, CustomerSerializer, SubscriptionLogSerializer, FlowerCategorySerializer
 
 class ProductViewSet(mixins.CreateModelMixin, 
                     mixins.UpdateModelMixin, 
@@ -10,8 +11,13 @@ class ProductViewSet(mixins.CreateModelMixin,
                     mixins.DestroyModelMixin, 
                     mixins.ListModelMixin, 
                     GenericViewSet):
-    queryset = Product.objects.all()
+    queryset = Product.objects.all().prefetch_related("photos")
     serializer_class = ProductSerializer
+
+
+class ProductPhotoViewSet(viewsets.ModelViewSet):
+    queryset = ProductPhoto.objects.all()
+    serializer_class = ProductPhotoSerializer
 
 class OrderItemViewSet(mixins.CreateModelMixin, 
                     mixins.UpdateModelMixin, 
@@ -48,6 +54,11 @@ class CustomerViewSet(mixins.CreateModelMixin,
                     GenericViewSet):
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()        
+        qs = qs.filter(user=self.request.user)
+        return qs
 
 class SubViewSet(mixins.CreateModelMixin, 
                     mixins.UpdateModelMixin, 

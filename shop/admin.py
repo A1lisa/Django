@@ -1,7 +1,7 @@
 from django.contrib import admin
 
-from shop.models import Customer, Order, FlowerCategory, Product, SubscriptionLog, OrderItem    
-
+from shop.models import Customer, Order, FlowerCategory, Product, ProductPhoto, SubscriptionLog, OrderItem    
+admin.site.register(ProductPhoto)
 # Register your models here.
 @admin.register(Customer)
 class CustomerAdmin(admin.ModelAdmin):
@@ -19,6 +19,7 @@ class FlowerCategoryAdmin(admin.ModelAdmin):
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     list_display = ("id", "name", "category", "price", "in_stock", "stock_quantity", "is_subscription")
+
 
 @admin.register(OrderItem)
 class OrderItemAdmin(admin.ModelAdmin):

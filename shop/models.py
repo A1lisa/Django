@@ -6,6 +6,7 @@ class Customer(models.Model):
     email=models.EmailField("Email")
     phone=models.TextField("Номер телефона")
     address=models.TextField("Адрес")
+    user=models.ForeignKey("auth.User", verbose_name="Пользователь", on_delete=models.CASCADE, null=True)
 
     class Meta:
         verbose_name="Клиент"
@@ -22,6 +23,7 @@ class Order(models.Model):
     start_data=models.DateField("Дата начала подпсики")
     end_data=models.DateField("Дата окончания подписки")
     auto_renew=models.BooleanField("Автопродление")
+    user=models.ForeignKey("auth.User", verbose_name="Пользователь", on_delete=models.CASCADE, null=True)
 
     class Meta:
         verbose_name="Заказ"
@@ -70,6 +72,17 @@ class Product(models.Model):
     def __str__(self) -> str:
         return self.name
 
+class ProductPhoto(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="photos", verbose_name="Товар")
+    image = models.ImageField("Фото", upload_to="product_photos")
+
+    class Meta:
+        verbose_name = "Фото товара"
+        verbose_name_plural = "Фото товаров"
+
+    def __str__(self):
+            return f"Фото {self.id} — {self.product.name}"
+    
        
 class FlowerCategory(models.Model):
     name=models.TextField("Название")
@@ -83,3 +96,5 @@ class FlowerCategory(models.Model):
 
     def __str__(self) -> str:
             return self.name
+
+
