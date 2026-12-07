@@ -3,26 +3,31 @@ import { onBeforeMount, ref } from 'vue';
 import axios from 'axios';
 
 const orders = ref([]);
-const customers = ref([]);
-const customersById = ref({});
 const orderToAdd = ref({});
 const orderToEdit = ref({});
+const users = ref([]);
+const selectedUser = ref("");
 
-onBeforeMount(() => {
-  fetchOrders();
-  fetchCustomers();
+onBeforeMount(async () => {
+  const r = await axios.get("/api/profile/users/");
+  users.value = r.data;          // для не-суперюзера придёт []
+  await fetchOrders();
 });
 
 async function fetchOrders() {
-  const r = await axios.get("/api/Order/");
+  const params = selectedUser.value ? { user: selectedUser.value } : {};
+  const r = await axios.get("/api/Order/", { params });
   orders.value = r.data;
 }
 
-async function fetchCustomers() {
-  const r = await axios.get("/api/Customer/");
-  customers.value = r.data;
-  customersById.value = Object.fromEntries(r.data.map(c => [c.id, c]));
-}
+/* onBeforeMount(() => {
+  fetchOrders();
+});*/
+
+/*async function fetchOrders() {
+  const r = await axios.get("/api/Order/");
+  orders.value = r.data;
+}*/
 
 async function onOrderAdd() {
   const now = new Date().toISOString();
@@ -37,12 +42,12 @@ async function onOrderAdd() {
     end_data: now.slice(0, 10),
     auto_renew: false,
   });
-  await fetchOrders(); // переподтягиваю
+  await fetchOrders();
 }
 
 async function onRemoveClick(order) {
   await axios.delete(`/api/Order/${order.id}/`);
-  await fetchOrders(); // переподтягиваю
+  await fetchOrders();
 }
 
 async function onOrderEditClick(order) {
@@ -60,19 +65,33 @@ async function onUpdateOrder() {
 <template>
   <h2>Заказы</h2>
 
+  <div v-if="users.length" class="mb-3">
+    <label class="form-label">Пользователь</label>
+    <select class="form-select" v-model="selectedUser" @change="fetchOrders">
+      <option value="">Все пользователи</option>
+      <option v-for="u in users" :key="u.id" :value="u.id">
+        {{ u.username }}
+      </option>
+    </select>
+  </div>
+
   <form @submit.prevent.stop="onOrderAdd" class="row g-2 mb-4">
-    <div class="col">
-      <div class="form-floating">
-        <select class="form-select" v-model="orderToAdd.customer" required>
-          <option :value="c.id" v-for="c in customers" :key="c.id">{{ c.full_name }}</option>
-        </select>
-        <label for="floatingInput">Клиент</label>
-      </div>
-    </div>
     <div class="col">
       <div class="form-floating">
         <input type="text" class="form-control" v-model="orderToAdd.status" required />
         <label for="floatingInput">Статус</label>
+      </div>
+    </div>
+    <div class="col">
+      <div class="form-floating">
+        <input type="text" class="form-control" v-model="orderToAdd.delivery_address" />
+        <label for="floatingInput">Адрес доставки</label>
+      </div>
+    </div>
+    <div class="col">
+      <div class="form-floating">
+        <input type="text" class="form-control" v-model="orderToAdd.delivery_phone" />
+        <label for="floatingInput">Телефон получателя</label>
       </div>
     </div>
     <div class="col-auto">
@@ -84,7 +103,7 @@ async function onUpdateOrder() {
 
   <div v-for="item in orders" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
     <div>Заказ №{{ item.id }} — {{ item.status }}</div>
-    <div>{{ customersById[item.customer]?.full_name || 'Без клиента' }}</div>
+    <div>{{ item.delivery_address || 'адрес не указан' }}</div>
     <div>
       <button
         class="btn btn-success me-2"
@@ -109,14 +128,16 @@ async function onUpdateOrder() {
         </div>
         <div class="modal-body">
           <div class="form-floating mb-2">
-            <select class="form-select" v-model="orderToEdit.customer">
-              <option :value="c.id" v-for="c in customers" :key="c.id">{{ c.full_name }}</option>
-            </select>
-            <label for="floatingInput">Клиент</label>
-          </div>
-          <div class="form-floating">
             <input type="text" class="form-control" v-model="orderToEdit.status" />
             <label for="floatingInput">Статус</label>
+          </div>
+          <div class="form-floating mb-2">
+            <input type="text" class="form-control" v-model="orderToEdit.delivery_address" />
+            <label for="floatingInput">Адрес доставки</label>
+          </div>
+          <div class="form-floating">
+            <input type="text" class="form-control" v-model="orderToEdit.delivery_phone" />
+            <label for="floatingInput">Телефон получателя</label>
           </div>
         </div>
         <div class="modal-footer">

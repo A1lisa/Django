@@ -4,7 +4,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 from model_bakery import baker
 
-from shop.models import Product, FlowerCategory, Customer, Order, OrderItem, SubscriptionLog
+from shop.models import Product, FlowerCategory, Order, OrderItem, SubscriptionLog
 
 # Create your tests here.
 class ProductViewsetTestCase(TestCase):

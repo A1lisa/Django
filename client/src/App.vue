@@ -22,9 +22,6 @@ onBeforeMount(() => {
               <router-link class="nav-link" to="/products">Товары</router-link>
             </li>
             <li class="nav-item">
-              <router-link class="nav-link" to="/customers">Клиенты</router-link>
-            </li>
-            <li class="nav-item">
               <router-link class="nav-link" to="/orders">Заказы</router-link>
             </li>
             <li class="nav-item">
