@@ -3,3 +3,5 @@ Pillow==12.3.0
 djangorestframework==3.18.3
 pytest-django==4.14.0
 Faker==40.69.0
+tqdm==4.70.1
+transliterate==1.10.2

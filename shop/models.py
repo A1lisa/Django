@@ -106,7 +106,7 @@ class Product(models.Model):
 
 class ProductPhoto(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="photos", verbose_name="Товар")
-    image = models.ImageField("Фото", upload_to="product_photos")
+    image = models.ImageField("Фото", upload_to="product_photos", null=True, blank=True)
 
     class Meta:
         verbose_name = "Фото товара"
