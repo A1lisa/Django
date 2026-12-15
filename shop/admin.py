@@ -1,7 +1,7 @@
 from django.contrib import admin
 
-from shop.models import Profile, Order, FlowerCategory, Product, ProductPhoto, SubscriptionLog, OrderItem
-admin.site.register(ProductPhoto)
+from shop.models import Profile, Order, FlowerCategory, Product, Picture, SubscriptionLog, OrderItem
+admin.site.register(Picture)
 # Register your models here.
 # @admin.register(Customer)
 # class CustomerAdmin(admin.ModelAdmin):

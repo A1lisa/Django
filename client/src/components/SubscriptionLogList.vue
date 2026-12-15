@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeMount, ref } from 'vue';
+import { onBeforeMount, ref, computed } from 'vue';
 import axios from 'axios';
 
 const subscriptionLogs = ref([]);
@@ -7,6 +7,26 @@ const orders = ref([]);
 const ordersById = ref({});
 const subscriptionLogToAdd = ref({});
 const subscriptionLogToEdit = ref({});
+
+const filters = ref({
+  id: '',
+  status: '',
+  order: '',
+  dateFrom: '',
+  dateTo: '',
+});
+
+const filteredSubscriptionLogs = computed(() => subscriptionLogs.value.filter(l => {
+  const f = filters.value;
+
+  if (f.id && !String(l.id).includes(f.id)) return false;
+  if (f.status && !(l.status || '').toLowerCase().includes(f.status.toLowerCase())) return false;
+  if (f.order && String(l.order) !== String(f.order)) return false;
+  if (f.dateFrom && l.date_order < f.dateFrom) return false;
+  if (f.dateTo && l.date_order > f.dateTo) return false;
+
+  return true;
+}));
 
 onBeforeMount(() => {
   fetchSubscriptionLogs();
@@ -50,6 +70,28 @@ async function onUpdateSubscriptionLog() {
 
 <template>
   <h2>Логи подписок</h2>
+
+  <div class="row g-2 mb-3">
+    <div class="col-auto">
+      <input class="form-control form-control-sm" v-model="filters.id" placeholder="№" />
+    </div>
+    <div class="col">
+      <input class="form-control form-control-sm" v-model="filters.status" placeholder="Статус" />
+    </div>
+    <div class="col">
+      <select class="form-select form-select-sm" v-model="filters.order">
+        <option value="">Все заказы</option>
+        <option :value="o.id" v-for="o in orders" :key="o.id">Заказ №{{ o.id }}</option>
+      </select>
+    </div>
+    <div class="col-auto">
+      <input type="date" class="form-control form-control-sm" v-model="filters.dateFrom" title="Дата с" />
+    </div>
+    <div class="col-auto">
+      <input type="date" class="form-control form-control-sm" v-model="filters.dateTo" title="Дата по" />
+    </div>
+  </div>
+
   <form @submit.prevent.stop="onSubscriptionLogAdd" class="row g-2 mb-4">
     <div class="col">
       <div class="form-floating">
@@ -78,7 +120,7 @@ async function onUpdateSubscriptionLog() {
     </div>
   </form>
 
-  <div v-for="item in subscriptionLogs" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
+  <div v-for="item in filteredSubscriptionLogs" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
     <div>Лог №{{ item.id }} — {{ item.status }}</div>
     <div>Заказ №{{ item.order }}</div>
     <div>

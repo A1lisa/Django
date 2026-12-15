@@ -3,14 +3,21 @@ from rest_framework.viewsets import GenericViewSet
 from rest_framework import mixins
 from rest_framework.response import Response
 from rest_framework.decorators import action
+from rest_framework import serializers
+from rest_framework import status
 
 from django.contrib.auth.models import User
 from django.contrib.auth import logout as django_logout
 from django.contrib.auth import login as django_login
 from django.contrib.auth import authenticate
 
-from shop.models import Product, ProductPhoto, OrderItem, Order, SubscriptionLog, FlowerCategory
-from shop.serializers import ProductSerializer, ProductPhotoSerializer, OrderItemSerializer, OrderSerializer, SubscriptionLogSerializer, FlowerCategorySerializer
+from django.db.models import Avg, Count, Max, Min, Sum, DecimalField, F
+
+from django.http import FileResponse
+from openpyxl import Workbook
+
+from shop.models import Product, Picture, OrderItem, Order, SubscriptionLog, FlowerCategory
+from shop.serializers import ProductSerializer, PictureSerializer, OrderItemSerializer, OrderSerializer, SubscriptionLogSerializer, FlowerCategorySerializer
 
 class OwnerFilterMixin:
     def get_queryset(self):
@@ -34,13 +41,83 @@ class ProductViewSet(mixins.CreateModelMixin,
                     mixins.DestroyModelMixin, 
                     mixins.ListModelMixin, 
                     GenericViewSet):
-    queryset = Product.objects.all().prefetch_related("photos")
+    queryset = Product.objects.all().prefetch_related("images")
     serializer_class = ProductSerializer
 
+    class StatsSerializer(serializers.Serializer):
+        count=serializers.IntegerField()
+        avg_price=serializers.FloatField()
+        min_price=serializers.FloatField()
+        max_price=serializers.FloatField()
+        total_stock=serializers.IntegerField()
+        in_stock=serializers.IntegerField()
+        with_image=serializers.IntegerField()
+        by_category=serializers.ListField(child=serializers.DictField())
 
-class ProductPhotoViewSet(viewsets.ModelViewSet):
-    queryset = ProductPhoto.objects.all()
-    serializer_class = ProductPhotoSerializer
+    @action (detail=False, methods=["GET"],  url_path="stats")
+    def get_stats(self, request, *args, **kwargs):
+        qs=self.get_queryset()
+        stats=qs.aggregate(
+            count=Count("*"),
+            avg_price=Avg("price", default=0),
+            max_price=Max("price", default=0),
+            min_price=Min("price", default=0),
+            total_stock=Sum("stock_quantity", default=0),
+        )
+        stats["in_stock"]=qs.filter(in_stock=True).count()
+        stats["subscription"]=qs.filter(is_subscription=True).count()
+        stats["with_image"] = qs.exclude(image__isnull=True).exclude(image="").count()
+        stats["by_category"] = list(
+            qs.values("category__name")
+              .annotate(count=Count("id"))
+              .order_by("-count")[:5]
+        )
+
+        serializer=self.StatsSerializer(instance=stats)
+
+        return Response(serializer.data)
+
+
+    @action(detail=True, methods=['post'], url_path='clear-image')
+    def clear_image(self, request, pk=None):
+        product = self.get_object()
+        if product.image:
+            product.image.delete(save=True) 
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(methods=['GET'], detail=False, url_path='generate-excel')
+    def generate_excel(self, request, *args, **kwargs):
+        wb = Workbook()
+        ws = wb.active
+        products = self.get_queryset().select_related('category')
+
+        for p in products:
+            ws.append([
+                p.name,
+                p.category.name if p.category else "",
+                p.price,
+            ])
+
+        import io
+        buffer = io.BytesIO()
+        wb.save(buffer)
+        buffer.seek(0)
+
+        response = FileResponse(
+            buffer,
+            as_attachment=True,
+            filename=f"Выгрузка.xlsx"
+        )
+        return response
+
+
+class PictureViewSet(mixins.CreateModelMixin,
+                     mixins.DestroyModelMixin,
+                     mixins.ListModelMixin,
+                     mixins.RetrieveModelMixin,
+                     GenericViewSet):
+    queryset = Picture.objects.all()
+    serializer_class = PictureSerializer
 
 class OrderItemViewSet(OwnerFilterMixin,
                     mixins.CreateModelMixin, 
@@ -52,6 +129,34 @@ class OrderItemViewSet(OwnerFilterMixin,
     queryset = OrderItem.objects.all()
     serializer_class = OrderItemSerializer
 
+    class StatsSerializer(serializers.Serializer):
+        count = serializers.IntegerField()
+        total_quantity = serializers.IntegerField()
+        revenue = serializers.FloatField()
+        avg_price = serializers.FloatField()
+        products = serializers.IntegerField()
+        orders = serializers.IntegerField()
+
+    @action(detail=False, methods=["GET"], url_path="stats")
+    def get_stats(self, request, *args, **kwargs):
+        qs = self.get_queryset()
+
+        stats = qs.aggregate(
+            count=Count("*"),
+            total_quantity=Sum("quantity", default=0),
+            revenue=Sum(
+                F("quantity") * F("price"),
+                output_field=DecimalField(max_digits=14, decimal_places=2),
+                default=0,
+            ),
+            avg_price=Avg("price", default=0),
+        )
+        stats["products"] = qs.values("product_id").distinct().count()
+        stats["orders"] = qs.values("order_id").distinct().count()
+
+        serializer = self.StatsSerializer(instance=stats)
+        return Response(serializer.data)
+
 class OrderViewSet(OwnerFilterMixin,
                     mixins.CreateModelMixin, 
                     mixins.UpdateModelMixin, 
@@ -62,6 +167,34 @@ class OrderViewSet(OwnerFilterMixin,
     queryset = Order.objects.all()
     serializer_class = OrderSerializer
 
+    class StatsSerializer(serializers.Serializer):
+        count = serializers.IntegerField()
+        total_amount = serializers.FloatField(source="total")
+        avg_amount = serializers.FloatField()
+        min_amount = serializers.FloatField()
+        max_amount = serializers.FloatField()
+        subscriptions = serializers.IntegerField()
+        by_status = serializers.ListField(child=serializers.DictField())
+
+    @action(detail=False, methods=["GET"], url_path="stats")
+    def get_stats(self, request, *args, **kwargs):
+        qs = self.get_queryset()
+
+        stats = qs.aggregate(
+            count=Count("*"),
+            total=Sum("total_amount", default=0),
+            avg_amount=Avg("total_amount", default=0),
+            min_amount=Min("total_amount", default=0),
+            max_amount=Max("total_amount", default=0),
+        )
+        stats["subscriptions"] = qs.filter(subscription=True).count()
+        stats["by_status"] = list(
+            qs.values("status").annotate(count=Count("id")).order_by("-count")
+        )
+
+        serializer = self.StatsSerializer(instance=stats)
+        return Response(serializer.data)
+
 class FlowerCategoryViewSet(mixins.CreateModelMixin, 
                     mixins.UpdateModelMixin, 
                     mixins.RetrieveModelMixin, 
@@ -70,6 +203,24 @@ class FlowerCategoryViewSet(mixins.CreateModelMixin,
                     GenericViewSet):
     queryset = FlowerCategory.objects.all()
     serializer_class = FlowerCategorySerializer
+
+    class StatsSerializer(serializers.Serializer):
+        count = serializers.IntegerField()
+        with_image = serializers.IntegerField()
+        by_season = serializers.ListField(child=serializers.DictField())
+
+    @action(detail=False, methods=["GET"], url_path="stats")
+    def get_stats(self, request, *args, **kwargs):
+        qs = self.get_queryset()
+
+        stats = qs.aggregate(count=Count("*"))
+        stats["with_image"] = qs.exclude(image__isnull=True).exclude(image="").count()
+        stats["by_season"] = list(
+            qs.values("season").annotate(count=Count("id")).order_by("-count")
+        )
+
+        serializer = self.StatsSerializer(instance=stats)
+        return Response(serializer.data)
 
 # class CustomerViewSet(OwnerFilterMixin,
 #                     mixins.CreateModelMixin, 
@@ -98,6 +249,28 @@ class SubViewSet(OwnerFilterMixin,
                 GenericViewSet):
     queryset = SubscriptionLog.objects.all()
     serializer_class = SubscriptionLogSerializer
+
+    class StatsSerializer(serializers.Serializer):
+        count = serializers.IntegerField()
+        by_status = serializers.ListField(child=serializers.DictField())
+        first_date = serializers.DateField(allow_null=True)
+        last_date = serializers.DateField(allow_null=True)
+
+    @action(detail=False, methods=["GET"], url_path="stats")
+    def get_stats(self, request, *args, **kwargs):
+        qs = self.get_queryset()
+
+        stats = qs.aggregate(
+            count=Count("*"),
+            first_date=Min("date_order"),
+            last_date=Max("date_order"),
+        )
+        stats["by_status"] = list(
+            qs.values("status").annotate(count=Count("id")).order_by("-count")
+        )
+
+        serializer = self.StatsSerializer(instance=stats)
+        return Response(serializer.data)
     
 class ProfileViewSet(GenericViewSet):
     queryset = User.objects.all()
@@ -149,3 +322,27 @@ class ProfileViewSet(GenericViewSet):
             return Response([])
         users = User.objects.values('id', 'username', 'first_name', 'last_name')
         return Response(list(users))
+
+    class StatsSerializer(serializers.Serializer):
+        count = serializers.IntegerField()
+        with_phone = serializers.IntegerField()
+        with_address = serializers.IntegerField()
+        by_role = serializers.ListField(child=serializers.DictField())
+
+    @action(detail=False, url_path="stats", methods=['GET'])
+    def get_stats(self, request, *args, **kwargs):
+        qs = Profile.objects.all()
+
+        stats = qs.aggregate(count=Count("*"))
+        stats["with_phone"] = qs.exclude(phone="").count()
+        stats["with_address"] = qs.exclude(address="").count()
+        stats["by_role"] = [
+            {
+                "role": ROLE_NAMES.get(row["role"], str(row["role"])),
+                "count": row["count"],
+            }
+            for row in qs.values("role").annotate(count=Count("id")).order_by("-count")
+        ]
+
+        serializer = self.StatsSerializer(instance=stats)
+        return Response(serializer.data)

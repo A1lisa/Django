@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeMount, ref } from 'vue';
+import { onBeforeMount, ref, computed } from 'vue';
 import axios from 'axios';
 
 const orderItems = ref([]);
@@ -9,6 +9,24 @@ const products = ref([]);
 const productsById = ref({});
 const orderItemToAdd = ref({});
 const orderItemToEdit = ref({});
+
+const filters = ref({
+  order: '',
+  product: '',
+  quantity: '',
+  price: '',
+});
+
+const filteredOrderItems = computed(() => orderItems.value.filter(i => {
+  const f = filters.value;
+
+  if (f.order && String(i.order) !== String(f.order)) return false;
+  if (f.product && String(i.product) !== String(f.product)) return false;
+  if (f.quantity !== '' && Number(i.quantity) < Number(f.quantity)) return false;
+  if (f.price !== '' && Number(i.price) < Number(f.price)) return false;
+
+  return true;
+}));
 
 onBeforeMount(() => {
   fetchOrderItems();
@@ -60,6 +78,27 @@ async function onUpdateOrderItem() {
 <template>
   <h2>Состав заказов</h2>
 
+    <div class="row g-2 mb-3">
+    <div class="col">
+      <select class="form-select form-select-sm" v-model="filters.order">
+        <option value="">Все заказы</option>
+        <option :value="o.id" v-for="o in orders" :key="o.id">Заказ №{{ o.id }}</option>
+      </select>
+    </div>
+    <div class="col">
+      <select class="form-select form-select-sm" v-model="filters.product">
+        <option value="">Все товары</option>
+        <option :value="p.id" v-for="p in products" :key="p.id">{{ p.name }}</option>
+      </select>
+    </div>
+    <div class="col-auto">
+      <input type="number" class="form-control form-control-sm" v-model="filters.quantity" placeholder="Кол-во от" />
+    </div>
+    <div class="col-auto">
+      <input type="number" step="0.01" class="form-control form-control-sm" v-model="filters.price" placeholder="Цена от" />
+    </div>
+  </div>
+
   <form @submit.prevent.stop="onOrderItemAdd" class="row g-2 mb-4">
     <div class="col">
       <div class="form-floating">
@@ -96,7 +135,7 @@ async function onUpdateOrderItem() {
     </div>
   </form>
 
-  <div v-for="item in orderItems" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
+  <div v-for="item in filteredOrderItems" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
     <div>{{ productsById[item.product]?.name || 'Товар удален' }} (Кол-во: {{ item.quantity }})</div>
     <div>Заказ №{{ item.order }}</div>
     <div>

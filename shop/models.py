@@ -92,7 +92,10 @@ class Product(models.Model):
     category=models.ForeignKey("FlowerCategory", on_delete=models.CASCADE, null=True)
     price=models.DecimalField("Цена", max_digits=10, decimal_places=2)
     description=models.TextField("Описание")
-    image=models.ImageField("Фото", null=True, upload_to='product')
+    image=models.ImageField("Фото", null=True, blank=True, upload_to='product')
+    images=models.ManyToManyField("Picture", related_name="product_images", blank=True)
+    #image=models.ForeignKey("ProductPhoto", on_delete=models.CASCADE, null=True)
+    #images=models.ManyToManyField("ProductPhoto", related_name="product_images", blank=True)
     in_stock=models.BooleanField("Наличие")
     stock_quantity=models.IntegerField("Количество")
     is_subscription=models.BooleanField("Подписка")
@@ -104,18 +107,28 @@ class Product(models.Model):
     def __str__(self) -> str:
         return self.name
 
-class ProductPhoto(models.Model):
-    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="photos", verbose_name="Товар")
-    image = models.ImageField("Фото", upload_to="product_photos", null=True, blank=True)
-
+class Picture(models.Model):
+    image = models.ImageField(upload_to="product_photos")
     class Meta:
-        verbose_name = "Фото товара"
-        verbose_name_plural = "Фото товаров"
+        verbose_name = "Фото"
+        verbose_name_plural = "Фотографии"
 
     def __str__(self):
-            return f"Фото {self.id} — {self.product.name}"
+        return f"Фото {self.id}"
+
+
+# class ProductPhoto(models.Model):
+#     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="photos", verbose_name="Товар")
+#     image = models.ImageField("Фото", upload_to="product_photos", null=True, blank=True)
+
+#     class Meta:
+#         verbose_name = "Фото товара"
+#         verbose_name_plural = "Фото товаров"
+
+#     def __str__(self):
+#             return f"Фото {self.id} — {self.product.name}"
     
-       
+    
 class FlowerCategory(models.Model):
     name=models.TextField("Название")
     description=models.TextField("Описание")

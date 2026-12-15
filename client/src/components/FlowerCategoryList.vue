@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeMount, ref } from 'vue';
+import { onBeforeMount, ref, computed} from 'vue';
 import axios from 'axios';
 
 const flowerCategories = ref([]);
@@ -11,6 +11,27 @@ const flowerCategoryAddImageUrl = ref();
 const flowerCategoriesEditPictureRef = ref();
 const flowerCategoryEditImageUrl = ref();
 const flowerCategoryImageModalUrl = ref();
+
+const filters = ref({
+  name: '',
+  season: '',
+  image: '',
+});
+
+const seasons = computed(() => [
+  ...new Set(flowerCategories.value.map(c => c.season).filter(Boolean)),
+]);
+
+const filteredFlowerCategories = computed(() => flowerCategories.value.filter(c => {
+  const f = filters.value;
+
+  if (f.name && !(c.name || '').toLowerCase().includes(f.name.toLowerCase())) return false;
+  if (f.season && c.season !== f.season) return false;
+  if (f.image === 'yes' && !c.image) return false;
+  if (f.image === 'no' && c.image) return false;
+
+  return true;
+}));
 
 onBeforeMount(() => {
   fetchFlowerCategories();
@@ -85,6 +106,25 @@ function onImageClick(url) {
 <template>
   <h2>Категории</h2>
 
+    <div class="row g-2 mb-3">
+    <div class="col">
+      <input class="form-control form-control-sm" v-model="filters.name" placeholder="Название" />
+    </div>
+    <div class="col">
+      <select class="form-select form-select-sm" v-model="filters.season">
+        <option value="">Все сезоны</option>
+        <option :value="s" v-for="s in seasons" :key="s">{{ s }}</option>
+      </select>
+    </div>
+    <div class="col-auto">
+      <select class="form-select form-select-sm" v-model="filters.image">
+        <option value="">Все фото</option>
+        <option value="yes">С фото</option>
+        <option value="no">Без фото</option>
+      </select>
+    </div>
+  </div>
+
   <form @submit.prevent.stop="onFlowerCategoryAdd" class="row g-2 mb-4">
     <div class="col">
       <div class="form-floating">
@@ -122,7 +162,7 @@ function onImageClick(url) {
     </div>
   </form>
 
-  <div v-for="item in flowerCategories" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
+  <div v-for="item in filteredFlowerCategories" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
     <div>{{ item.name }} ({{ item.season }})</div>
     <div v-show="item.image">
       <img

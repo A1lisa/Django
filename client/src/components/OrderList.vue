@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeMount, ref } from 'vue';
+import { onBeforeMount, ref, computed } from 'vue';
 import axios from 'axios';
 
 const orders = ref([]);
@@ -7,6 +7,24 @@ const orderToAdd = ref({});
 const orderToEdit = ref({});
 const users = ref([]);
 const selectedUser = ref("");
+
+const filters = ref({
+  id: '',
+  status: '',
+  delivery_address: '',
+  delivery_phone: '',
+});
+
+const filteredOrders = computed(() => orders.value.filter(o => {
+  const f = filters.value;
+
+  if (f.id && !String(o.id).includes(f.id)) return false;
+  if (f.status && !(o.status || '').toLowerCase().includes(f.status.toLowerCase())) return false;
+  if (f.delivery_address && !(o.delivery_address || '').toLowerCase().includes(f.delivery_address.toLowerCase())) return false;
+  if (f.delivery_phone && !(o.delivery_phone || '').toLowerCase().includes(f.delivery_phone.toLowerCase())) return false;
+
+  return true;
+}));
 
 onBeforeMount(async () => {
   const r = await axios.get("/api/profile/users/");
@@ -65,6 +83,21 @@ async function onUpdateOrder() {
 <template>
   <h2>Заказы</h2>
 
+  <div class="row g-2 mb-3">
+    <div class="col-auto">
+      <input class="form-control form-control-sm" v-model="filters.id" placeholder="№" />
+    </div>
+    <div class="col">
+      <input class="form-control form-control-sm" v-model="filters.status" placeholder="Статус" />
+    </div>
+    <div class="col">
+      <input class="form-control form-control-sm" v-model="filters.delivery_address" placeholder="Адрес доставки" />
+    </div>
+    <div class="col">
+      <input class="form-control form-control-sm" v-model="filters.delivery_phone" placeholder="Телефон" />
+    </div>
+  </div>
+
   <div v-if="users.length" class="mb-3">
     <label class="form-label">Пользователь</label>
     <select class="form-select" v-model="selectedUser" @change="fetchOrders">
@@ -101,7 +134,7 @@ async function onUpdateOrder() {
     </div>
   </form>
 
-  <div v-for="item in orders" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
+  <div v-for="item in filteredOrders" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
     <div>Заказ №{{ item.id }} — {{ item.status }}</div>
     <div>{{ item.delivery_address || 'адрес не указан' }}</div>
     <div>

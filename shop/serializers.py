@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from shop.models import Product, ProductPhoto, OrderItem, Order, FlowerCategory, SubscriptionLog
+from shop.models import Product, Picture, OrderItem, Order, FlowerCategory, SubscriptionLog
 
 
 def check_owner(serializer, obj):
@@ -16,18 +16,18 @@ class FlowerCategorySerializer(serializers.ModelSerializer):
         model = FlowerCategory
         fields = "__all__"
 
-class ProductPhotoSerializer(serializers.ModelSerializer):
+class PictureSerializer(serializers.ModelSerializer):
     class Meta:
-        model = ProductPhoto
-        fields = ['id', 'product', 'image']
+        model = Picture
+        fields = ["id", "image"]
 
 class ProductSerializer(serializers.ModelSerializer):
     #category = FlowerCategorySerializer()#(read_only=True)
-    photos = ProductPhotoSerializer(many=True, read_only=True)
+    photos = PictureSerializer(many=True, read_only=True)
 
     class Meta:
         model = Product
-        fields = ['id', 'name', 'category', 'price', 'description', 'image', 'in_stock', 'stock_quantity', 'is_subscription', "photos",]
+        fields = ['id', 'name', 'category', 'price', 'description', 'image', 'images', 'in_stock', 'stock_quantity', 'is_subscription', "photos",]
 
 
 # class CustomerSerializer(serializers.ModelSerializer):
