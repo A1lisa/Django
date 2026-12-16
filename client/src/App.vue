@@ -40,6 +40,9 @@ async function onLogoutButtonCLick() {
             <li class="nav-item">
               <router-link class="nav-link" to="/products">Товары</router-link>
             </li>
+            <li class="nav-item" v-if="isAuthenticated && role !== 2">
+              <router-link class="nav-link" to="/totp">TOTP</router-link>
+            </li>
             <li class="nav-item">
               <router-link class="nav-link" v-if="isAuthenticated" to="/categories">Категории</router-link>
             </li>

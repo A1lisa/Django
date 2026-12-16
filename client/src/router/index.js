@@ -1,12 +1,12 @@
 import {createRouter, createWebHistory} from 'vue-router'
 import FlowerCategoryList from '../components/FlowerCategoryList.vue'
 import ProductList from '../components/ProductList.vue'
-//import CustomerList from '../components/CustomerList.vue'
 import OrderList from '../components/OrderList.vue'
 import OrderItemList from '../components/OrderItemList.vue'
 import SubscriptionLogList from '../components/SubscriptionLogList.vue'
 import LoginPage from '@/pages/LoginPage.vue'
 import useProfileStore from '@/stores/profileStore'
+import TOTPPage from '@/pages/TOTPPage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -40,9 +40,15 @@ const router = createRouter({
     {
       path: "/subscriptions",
       component: SubscriptionLogList
+    },
+    {
+      path: "/totp",
+      component: TOTPPage
     }
+
   ],
 })
+
 
 export default router
 /*const router = createRouter({

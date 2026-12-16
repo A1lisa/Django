@@ -18,6 +18,10 @@ from openpyxl import Workbook
 
 from shop.models import Product, Picture, OrderItem, Order, SubscriptionLog, FlowerCategory
 from shop.serializers import ProductSerializer, PictureSerializer, OrderItemSerializer, OrderSerializer, SubscriptionLogSerializer, FlowerCategorySerializer
+from shop.permissions import TotpRequired
+
+import datetime
+import pyotp
 
 class OwnerFilterMixin:
     def get_queryset(self):
@@ -43,6 +47,12 @@ class ProductViewSet(mixins.CreateModelMixin,
                     GenericViewSet):
     queryset = Product.objects.all().prefetch_related("images")
     serializer_class = ProductSerializer
+
+    def get_permissions(self):
+        if self.action in ('create', 'update', 'partial_update', 'destroy', 'clear_image'):
+            return [TotpRequired()]
+        return super().get_permissions()
+
 
     class StatsSerializer(serializers.Serializer):
         count=serializers.IntegerField()
@@ -119,6 +129,12 @@ class PictureViewSet(mixins.CreateModelMixin,
     queryset = Picture.objects.all()
     serializer_class = PictureSerializer
 
+    def get_permissions(self):
+        if self.action in ('create', 'update', 'partial_update', 'destroy', 'clear_image'):
+            return [TotpRequired()]
+        return super().get_permissions()
+
+
 class OrderItemViewSet(OwnerFilterMixin,
                     mixins.CreateModelMixin, 
                     mixins.UpdateModelMixin, 
@@ -128,6 +144,11 @@ class OrderItemViewSet(OwnerFilterMixin,
                     GenericViewSet):
     queryset = OrderItem.objects.all()
     serializer_class = OrderItemSerializer
+
+    def get_permissions(self):
+        if self.action in ('create', 'update', 'partial_update', 'destroy', 'clear_image'):
+            return [TotpRequired()]
+        return super().get_permissions()
 
     class StatsSerializer(serializers.Serializer):
         count = serializers.IntegerField()
@@ -167,6 +188,12 @@ class OrderViewSet(OwnerFilterMixin,
     queryset = Order.objects.all()
     serializer_class = OrderSerializer
 
+    def get_permissions(self):
+        if self.action in ('create', 'update', 'partial_update', 'destroy', 'clear_image'):
+            return [TotpRequired()]
+        return super().get_permissions()
+
+
     class StatsSerializer(serializers.Serializer):
         count = serializers.IntegerField()
         total_amount = serializers.FloatField(source="total")
@@ -204,6 +231,12 @@ class FlowerCategoryViewSet(mixins.CreateModelMixin,
     queryset = FlowerCategory.objects.all()
     serializer_class = FlowerCategorySerializer
 
+    def get_permissions(self):
+        if self.action in ('create', 'update', 'partial_update', 'destroy', 'clear_image'):
+            return [TotpRequired()]
+        return super().get_permissions()
+
+
     class StatsSerializer(serializers.Serializer):
         count = serializers.IntegerField()
         with_image = serializers.IntegerField()
@@ -222,23 +255,6 @@ class FlowerCategoryViewSet(mixins.CreateModelMixin,
         serializer = self.StatsSerializer(instance=stats)
         return Response(serializer.data)
 
-# class CustomerViewSet(OwnerFilterMixin,
-#                     mixins.CreateModelMixin, 
-#                     mixins.UpdateModelMixin, 
-#                     mixins.RetrieveModelMixin, 
-#                     mixins.DestroyModelMixin, 
-#                     mixins.ListModelMixin, 
-#                     GenericViewSet):
-#     queryset = Customer.objects.all()
-#     serializer_class = CustomerSerializer
-
-#     @action(detail=False, methods=['GET'], url_path='my')
-#     def get_my(self, *args, **kwargs):
-#         if not self.request.user.is_authenticated:
-#             return Response([])
-#         customers = Customer.objects.filter(user=self.request.user)
-#         serializer = CustomerSerializer(customers, many=True)
-#         return Response(serializer.data)
 
 class SubViewSet(OwnerFilterMixin,
                 mixins.CreateModelMixin, 
@@ -249,6 +265,12 @@ class SubViewSet(OwnerFilterMixin,
                 GenericViewSet):
     queryset = SubscriptionLog.objects.all()
     serializer_class = SubscriptionLogSerializer
+
+    def get_permissions(self):
+        if self.action in ('create', 'update', 'partial_update', 'destroy', 'clear_image'):
+            return [TotpRequired()]
+        return super().get_permissions()
+
 
     class StatsSerializer(serializers.Serializer):
         count = serializers.IntegerField()
@@ -274,6 +296,49 @@ class SubViewSet(OwnerFilterMixin,
     
 class ProfileViewSet(GenericViewSet):
     queryset = User.objects.all()
+
+    @action(detail=False, url_path="refresh-totp", methods=['POST'])
+    def refresh_totp(self, request, *args, **kwargs):
+        if not self.request.user.is_authenticated:
+            return Response({'detail': 'Authentication credentials were not provided.'}, status=403)
+
+        random_str = pyotp.random_base32()
+        self.request.user.profile.totp_key = random_str
+        self.request.user.profile.save()
+
+        k = pyotp.totp.TOTP(self.request.user.profile.totp_key)
+
+        url = k.provisioning_uri(name=self.request.user.username, issuer_name="Цветочный магазин")
+        return Response({
+            "url": url
+        })
+
+    @action(detail=False, url_path="validate-totp", methods=["POST"])
+    def validate_totp(self, request, *args, **kwargs):
+        if not self.request.user.is_authenticated:
+            return Response({'detail': 'Authentication credentials were not provided.'}, status=403)
+
+        profile = getattr(self.request.user, 'profile', None)
+        if not profile or not profile.totp_key:
+            return Response({'status': 'resticted'})
+
+        class InnerSerializer(serializers.Serializer):
+            key = serializers.CharField()
+
+        serializer = InnerSerializer(data=self.request.data)
+        serializer.is_valid()
+
+        k = pyotp.totp.TOTP(profile.totp_key)
+
+        if k.verify(serializer.validated_data['key']):
+            request.session["totp_activated"] = True
+            request.session['totp_timeout'] = (
+                datetime.datetime.now() + datetime.timedelta(seconds=30)
+            ).timestamp()
+            return Response({'status': 'ok'})
+
+        request.session["totp_activated"] = False
+        return Response({'status': 'resticted'})
 
     @action(detail=False, url_path="me", methods=['GET'])
     def get_me(self, request, *args, **kwargs):
