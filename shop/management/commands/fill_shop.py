@@ -13,7 +13,6 @@ from shop.models import (
     Order,
     OrderItem,
     Product,
-    ProductPhoto,
     Profile,
     SubscriptionLog,
 )
@@ -77,10 +76,6 @@ class Command(BaseCommand):
                 is_subscription=random.choice([True, False])
             ))
 
-        for _ in tqdm(range(1000)):
-            ProductPhoto.objects.create(
-                product=random.choice(products)
-            )
 
         orders = []
         for _ in tqdm(range(1000)):
@@ -102,7 +97,6 @@ class Command(BaseCommand):
                 sub_period=random.randint(1,12),
                 start_data=fake.date_between(start_date="-1y", end_date="today"),
                 end_data=fake.date_between(start_date="today", end_date="+1y"),
-                auto_renew=random.choice([True, False]),
                 delivery_address=fake.address().replace("\n", ", "),
                 delivery_phone=fake.phone_number()[:20]
             ))

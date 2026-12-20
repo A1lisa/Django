@@ -5,6 +5,7 @@ import axios from 'axios';
 const flowerCategories = ref([]);
 const flowerCategoryToAdd = ref({});
 const flowerCategoryToEdit = ref({});
+const stats = ref({});
 
 const flowerCategoriesPictureRef = ref();
 const flowerCategoryAddImageUrl = ref();
@@ -17,6 +18,8 @@ const filters = ref({
   season: '',
   image: '',
 });
+
+
 
 const seasons = computed(() => [
   ...new Set(flowerCategories.value.map(c => c.season).filter(Boolean)),
@@ -33,6 +36,11 @@ const filteredFlowerCategories = computed(() => flowerCategories.value.filter(c 
   return true;
 }));
 
+async function fetchStats() {
+  const r = await axios.get('/api/FlowerCategory/stats/');
+  stats.value = r.data;
+}
+
 onBeforeMount(() => {
   fetchFlowerCategories();
 });
@@ -40,6 +48,8 @@ onBeforeMount(() => {
 async function fetchFlowerCategories() {
   const r = await axios.get("/api/FlowerCategory/");
   flowerCategories.value = r.data;
+
+  await fetchStats();
 }
 
 async function flowerCategoriesAddPictureChange() {
@@ -105,6 +115,17 @@ function onImageClick(url) {
 
 <template>
   <h2>Категории</h2>
+    <div class="row g-2 mb-3">
+      <div class="col"><strong>Всего категорий:</strong> {{ stats.count || 0 }}</div>
+      <div class="col"><strong>С фото:</strong> {{ stats.with_image || 0 }}</div>
+   </div>
+
+    <div class="mb-3" v-if="stats.by_season?.length">
+      <strong>По сезонам:</strong>
+      <span v-for="s in stats.by_season" :key="s.season" class="me-3">
+        {{ s.season || 'Не указан' }} — {{ s.count }}
+      </span>
+    </div>
 
     <div class="row g-2 mb-3">
     <div class="col">
@@ -125,7 +146,7 @@ function onImageClick(url) {
     </div>
   </div>
 
-  <form @submit.prevent.stop="onFlowerCategoryAdd" class="row g-2 mb-4">
+  <form  @submit.prevent.stop="onFlowerCategoryAdd" class="row g-2 mb-4">
     <div class="col">
       <div class="form-floating">
         <input type="text" class="form-control" v-model="flowerCategoryToAdd.name" required />

@@ -7,6 +7,7 @@ const orders = ref([]);
 const ordersById = ref({});
 const subscriptionLogToAdd = ref({});
 const subscriptionLogToEdit = ref({});
+const stats = ref({});
 
 const filters = ref({
   id: '',
@@ -28,6 +29,11 @@ const filteredSubscriptionLogs = computed(() => subscriptionLogs.value.filter(l 
   return true;
 }));
 
+async function fetchStats() {
+  const r = await axios.get('/api/Subscription/stats/');
+  stats.value = r.data;
+}
+
 onBeforeMount(() => {
   fetchSubscriptionLogs();
   fetchOrders();
@@ -36,6 +42,7 @@ onBeforeMount(() => {
 async function fetchSubscriptionLogs() {
   const r = await axios.get("/api/Subscription/");
   subscriptionLogs.value = r.data;
+  await fetchStats();
 }
 
 async function fetchOrders() {
@@ -70,6 +77,18 @@ async function onUpdateSubscriptionLog() {
 
 <template>
   <h2>Логи подписок</h2>
+  <div class="row g-2 mb-3">
+    <div class="col"><strong>Всего логов:</strong> {{ stats.count || 0 }}</div>
+    <div class="col"><strong>Первый:</strong> {{ stats.first_date || '—' }}</div>
+    <div class="col"><strong>Последний:</strong> {{ stats.last_date || '—' }}</div>
+  </div>
+
+  <div class="mb-3" v-if="stats.by_status?.length">
+    <strong>По статусам:</strong>
+    <span v-for="s in stats.by_status" :key="s.status" class="me-3">
+      {{ s.status }} — {{ s.count }}
+    </span>
+  </div>
 
   <div class="row g-2 mb-3">
     <div class="col-auto">

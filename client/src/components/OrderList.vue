@@ -7,6 +7,7 @@ const orderToAdd = ref({});
 const orderToEdit = ref({});
 const users = ref([]);
 const selectedUser = ref("");
+const stats = ref({});
 
 const filters = ref({
   id: '',
@@ -26,6 +27,11 @@ const filteredOrders = computed(() => orders.value.filter(o => {
   return true;
 }));
 
+async function fetchStats() {
+  const r = await axios.get('/api/Order/stats/');
+  stats.value = r.data;
+}
+
 onBeforeMount(async () => {
   const r = await axios.get("/api/profile/users/");
   users.value = r.data;          // для не-суперюзера придёт []
@@ -36,16 +42,9 @@ async function fetchOrders() {
   const params = selectedUser.value ? { user: selectedUser.value } : {};
   const r = await axios.get("/api/Order/", { params });
   orders.value = r.data;
+  await fetchStats();
 }
 
-/* onBeforeMount(() => {
-  fetchOrders();
-});*/
-
-/*async function fetchOrders() {
-  const r = await axios.get("/api/Order/");
-  orders.value = r.data;
-}*/
 
 async function onOrderAdd() {
   const now = new Date().toISOString();
@@ -82,6 +81,21 @@ async function onUpdateOrder() {
 
 <template>
   <h2>Заказы</h2>
+  <div class="row g-2 mb-3">
+    <div class="col"><strong>Всего заказов:</strong> {{ stats.count || 0 }}</div>
+    <div class="col"><strong>Сумма:</strong> {{ Number(stats.total_amount || 0).toFixed(2) }} ₽</div>
+    <div class="col"><strong>Средний чек:</strong> {{ Number(stats.avg_amount || 0).toFixed(2) }} ₽</div>
+    <div class="col"><strong>Мин. заказ:</strong> {{ Number(stats.min_amount || 0).toFixed(2) }} ₽</div>
+    <div class="col"><strong>Макс. заказ:</strong> {{ Number(stats.max_amount || 0).toFixed(2) }} ₽</div>
+    <div class="col"><strong>Подписок:</strong> {{ stats.subscriptions || 0 }}</div>
+  </div>
+
+  <div class="mb-3" v-if="stats.by_status?.length">
+    <strong>По статусам:</strong>
+    <span v-for="s in stats.by_status" :key="s.status" class="me-3">
+      {{ s.status }} — {{ s.count }}
+    </span>
+  </div>
 
   <div class="row g-2 mb-3">
     <div class="col-auto">

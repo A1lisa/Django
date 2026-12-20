@@ -2,10 +2,6 @@ from django.contrib import admin
 
 from shop.models import Profile, Order, FlowerCategory, Product, Picture, SubscriptionLog, OrderItem
 admin.site.register(Picture)
-# Register your models here.
-# @admin.register(Customer)
-# class CustomerAdmin(admin.ModelAdmin):
-#     list_display=['id', 'full_name', 'email', 'phone', 'address' ]
 
 @admin.register(Profile)
 class ProfileAdmin(admin.ModelAdmin):
@@ -16,10 +12,10 @@ class ProfileAdmin(admin.ModelAdmin):
     
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-     list_display=['id', 'user', 'date_order', 'delivery_date', 'status', 'total_amount', 'subscription', 'sub_period', 'start_data', 'end_data', 'auto_renew', 'delivery_address', 'delivery_phone']    
+     list_display=['id', 'user', 'date_order', 'delivery_date', 'status', 'total_amount', 'subscription', 'sub_period', 'start_data', 'end_data', 'delivery_address', 'delivery_phone']    
 
   
-@admin.register(FlowerCategory)
+@admin.register(FlowerCategory) 
 class FlowerCategoryAdmin(admin.ModelAdmin):
     list_display = ("id", "name", "season")
 

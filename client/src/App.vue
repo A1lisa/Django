@@ -5,8 +5,8 @@ import useProfileStore from "@/stores/profileStore";
 import { storeToRefs } from 'pinia';
 
 const profileStore = useProfileStore();
-const { isAuthenticated, username, role } = storeToRefs(profileStore);
-
+//const { isAuthenticated, username, role } = storeToRefs(profileStore);
+const { isAuthenticated, username, role, isCustomer } = storeToRefs(profileStore);
 async function onLogoutButtonCLick() {
   profileStore.logout();
 }
@@ -49,10 +49,13 @@ async function onLogoutButtonCLick() {
             <li class="nav-item">
               <router-link class="nav-link" v-if="isAuthenticated" to="/orders">Заказы</router-link>
             </li>
-            <li class="nav-item" v-if="role === 1">
+            <li class="nav-item" v-if="isCustomer">
+              <router-link class="nav-link" to="/cart">Корзина</router-link>
+            </li>
+            <li class="nav-item" v-if="isAuthenticated && role !== 2">
               <router-link class="nav-link" to="/order-items">Состав заказов</router-link>
             </li>
-            <li class="nav-item" v-if="role === 1">
+            <li class="nav-item" v-if="isAuthenticated && role !== 2">
               <router-link class="nav-link" to="/subscriptions">Логи подписок</router-link>
             </li>
           </ul>

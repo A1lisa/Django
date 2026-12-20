@@ -1,4 +1,3 @@
-from rest_framework import viewsets
 from rest_framework.viewsets import GenericViewSet
 from rest_framework import mixins
 from rest_framework.response import Response
@@ -16,12 +15,25 @@ from django.db.models import Avg, Count, Max, Min, Sum, DecimalField, F
 from django.http import FileResponse
 from openpyxl import Workbook
 
-from shop.models import Product, Picture, OrderItem, Order, SubscriptionLog, FlowerCategory
+from shop.models import Profile, Product, Picture, OrderItem, Order, SubscriptionLog, FlowerCategory
 from shop.serializers import ProductSerializer, PictureSerializer, OrderItemSerializer, OrderSerializer, SubscriptionLogSerializer, FlowerCategorySerializer
 from shop.permissions import TotpRequired
 
 import datetime
 import pyotp
+
+from decimal import Decimal
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from rest_framework.permissions import IsAuthenticated
+
+
+ROLE_NAMES = {
+    0: "Не определена",
+    1: "Менеджер",
+    2: "Покупатель",
+}
 
 class OwnerFilterMixin:
     def get_queryset(self):
@@ -178,6 +190,9 @@ class OrderItemViewSet(OwnerFilterMixin,
         serializer = self.StatsSerializer(instance=stats)
         return Response(serializer.data)
 
+    def get_queryset(self):
+        return super().get_queryset().exclude(order__status=Order.Status.CART)
+
 class OrderViewSet(OwnerFilterMixin,
                     mixins.CreateModelMixin, 
                     mixins.UpdateModelMixin, 
@@ -193,6 +208,105 @@ class OrderViewSet(OwnerFilterMixin,
             return [TotpRequired()]
         return super().get_permissions()
 
+    def get_queryset(self):
+        return super().get_queryset().exclude(status=Order.Status.CART)
+
+    # ----- Корзина: один заказ со статусом CART на пользователя -----
+    @staticmethod
+    def _get_cart(user):
+        cart = Order.objects.filter(user=user, status=Order.Status.CART).first()
+        if cart is None:
+            cart = Order.objects.create(user=user, status=Order.Status.CART)
+        return cart
+
+    @staticmethod
+    def _cart_response(cart):
+        items = OrderItem.objects.filter(order=cart).select_related("product").order_by("id")
+        data, total = [], Decimal("0")
+        for item in items:
+            line = item.price * item.quantity
+            total += line
+            data.append({
+                "id": item.id,
+                "product": item.product_id,
+                "product_name": item.product.name if item.product else "",
+                "quantity": item.quantity,
+                "price": str(item.price),
+                "line_total": str(line),
+            })
+        return Response({"id": cart.id, "items": data, "total": str(total)})
+
+    @action(detail=False, methods=["GET"], url_path="cart", permission_classes=[IsAuthenticated])
+    def get_cart_data(self, request, *args, **kwargs):
+        return self._cart_response(self._get_cart(request.user))
+
+    @action(detail=False, methods=["POST"], url_path="cart-add", permission_classes=[IsAuthenticated])
+    def cart_add(self, request, *args, **kwargs):
+        product = get_object_or_404(Product, id=request.data.get("product"))
+        cart = self._get_cart(request.user)
+        item = OrderItem.objects.filter(order=cart, product=product).first()
+        if item:
+            item.quantity += 1
+            item.save()
+        else:
+            OrderItem.objects.create(order=cart, product=product, quantity=1,
+                                     price=product.price, user=request.user)
+        return self._cart_response(cart)
+
+    @action(detail=False, methods=["POST"], url_path="cart-set", permission_classes=[IsAuthenticated])
+    def cart_set(self, request, *args, **kwargs):
+        cart = self._get_cart(request.user)
+        item = get_object_or_404(OrderItem, id=request.data.get("item"), order=cart)
+        try:
+            quantity = int(request.data.get("quantity", 1))
+        except (TypeError, ValueError):
+            return Response({"detail": "Некорректное количество"}, status=400)
+        if quantity <= 0:
+            item.delete()
+        else:
+            item.quantity = quantity
+            item.save()
+        return self._cart_response(cart)
+
+    @action(detail=False, methods=["POST"], url_path="cart-remove", permission_classes=[IsAuthenticated])
+    def cart_remove(self, request, *args, **kwargs):
+        cart = self._get_cart(request.user)
+        item = get_object_or_404(OrderItem, id=request.data.get("item"), order=cart)
+        item.delete()
+        return self._cart_response(cart)
+
+    @action(detail=False, methods=["POST"], url_path="cart-checkout", permission_classes=[IsAuthenticated])
+    def cart_checkout(self, request, *args, **kwargs):
+        cart = self._get_cart(request.user)
+        raw_date = request.data.get("delivery_date")
+        delivery = parse_datetime(raw_date) if raw_date else None
+        if delivery is None:
+            return Response({"detail": "Укажите дату доставки"}, status=400)
+        if timezone.is_naive(delivery):
+            delivery = timezone.make_aware(delivery, timezone.get_current_timezone())
+
+        items = list(OrderItem.objects.filter(order=cart).select_related("product"))
+        if not items:
+            return Response({"detail": "Корзина пуста"}, status=400)
+
+        total = Decimal("0")
+        for item in items:
+            item.price = item.product.price
+            item.save(update_fields=["price"])
+            total += item.price * item.quantity
+
+        profile = getattr(request.user, "profile", None)
+        cart.status = Order.Status.NEW
+        cart.date_order = timezone.now()
+        cart.delivery_date = delivery
+        cart.delivery_address = request.data.get("delivery_address") or (profile.address if profile else "")
+        cart.delivery_phone = request.data.get("delivery_phone") or (profile.phone if profile else "")
+        cart.total_amount = total
+        cart.save()
+
+        return Response({"id": cart.id})
+
+    
 
     class StatsSerializer(serializers.Serializer):
         count = serializers.IntegerField()
@@ -354,6 +468,7 @@ class ProfileViewSet(GenericViewSet):
                 "role": profile.role if profile else None,
                 "phone": profile.phone if profile else None,
                 "address": profile.address if profile else None,
+                "is_superuser": self.request.user.is_superuser,
             })
 
         return Response(data=data)

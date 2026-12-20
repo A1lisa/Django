@@ -9,6 +9,7 @@ const products = ref([]);
 const productsById = ref({});
 const orderItemToAdd = ref({});
 const orderItemToEdit = ref({});
+const stats = ref({});
 
 const filters = ref({
   order: '',
@@ -28,6 +29,11 @@ const filteredOrderItems = computed(() => orderItems.value.filter(i => {
   return true;
 }));
 
+async function fetchStats() {
+  const r = await axios.get('/api/OrderItem/stats/');
+  stats.value = r.data;
+}
+
 onBeforeMount(() => {
   fetchOrderItems();
   fetchOrders();
@@ -37,6 +43,7 @@ onBeforeMount(() => {
 async function fetchOrderItems() {
   const r = await axios.get("/api/OrderItem/");
   orderItems.value = r.data;
+  await fetchStats();
 }
 
 async function fetchOrders() {
@@ -77,6 +84,14 @@ async function onUpdateOrderItem() {
 
 <template>
   <h2>Состав заказов</h2>
+  <div class="row g-2 mb-3">
+    <div class="col"><strong>Всего позиций:</strong> {{ stats.count || 0 }}</div>
+    <div class="col"><strong>Общее кол-во:</strong> {{ stats.total_quantity || 0 }}</div>
+    <div class="col"><strong>Выручка:</strong> {{ Number(stats.revenue || 0).toFixed(2) }} ₽</div>
+    <div class="col"><strong>Средняя цена:</strong> {{ Number(stats.avg_price || 0).toFixed(2) }} ₽</div>
+    <div class="col"><strong>Товаров:</strong> {{ stats.products || 0 }}</div>
+    <div class="col"><strong>Заказов:</strong> {{ stats.orders || 0 }}</div>
+  </div>
 
     <div class="row g-2 mb-3">
     <div class="col">

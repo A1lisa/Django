@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref, onBeforeMount } from "vue";
+import { ref, onBeforeMount, computed } from "vue";
 import axios from "axios";
 import Cookies from "js-cookie";
 import { useRouter } from "vue-router";
@@ -10,7 +10,9 @@ const useProfileStore = defineStore('profileStore', () => {
     const username = ref(null);
     const role = ref(null);
     const userId = ref(null);
+    const isSuperuser=ref(false);
     const router = useRouter();
+    //const isManager=computed(() => isAuthenticated.value && role.value!==2);
 
     async function fetchMe() {
         const r = await axios.get("/api/profile/me/");
@@ -19,7 +21,11 @@ const useProfileStore = defineStore('profileStore', () => {
         username.value = r.data.is_authenticated ? r.data.username : null;
         role.value = r.data.is_authenticated ? r.data.role : null;
         userId.value = r.data.is_authenticated ? r.data.id : null;
+        isSuperuser.value = r.data.is_authenticated ? r.data.is_superuser : false;
     }
+
+    const canManage = computed(() => isAuthenticated.value && (role.value === 1 || isSuperuser.value));
+    const isCustomer = computed(() => isAuthenticated.value && !canManage.value);
 
     async function login(username, password) {
         const r = await axios.post('/api/profile/login/', {
@@ -45,6 +51,10 @@ const useProfileStore = defineStore('profileStore', () => {
         username,
         role,
         userId,
+        isSuperuser,
+        canManage,
+        isCustomer,
+        //isManager,
 
         fetchMe,
         login,

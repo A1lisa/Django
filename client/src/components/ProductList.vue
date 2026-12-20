@@ -1,11 +1,17 @@
 <script setup>
 import { onBeforeMount, ref, computed } from 'vue';
 import axios from 'axios';
+import { storeToRefs } from 'pinia';
+import useProfileStore from '@/stores/profileStore';
+
+const profileStore = useProfileStore();
+const { canManage, isCustomer } = storeToRefs(profileStore);
 
 const products = ref([]);
 const flowerCategories = ref([]);
 const categoriesById = ref({});
 const pictures = ref([]);
+const stats = ref({});
 
 const productToAdd = ref({ in_stock: true, is_subscription: false });
 const productToEdit = ref({});
@@ -126,12 +132,19 @@ async function fetchProducts() {
       albumProduct.value = { ...updated };
     }
   }
+  
+  await fetchStats();
 }
 
 async function fetchFlowerCategories() {
   const r = await axios.get('/api/FlowerCategory/');
   flowerCategories.value = r.data;
   categoriesById.value = Object.fromEntries(r.data.map(c => [c.id, c]));
+}
+
+async function fetchStats() {
+  const r = await axios.get('/api/Product/stats/');
+  stats.value = r.data;
 }
 
 onBeforeMount(() => {
@@ -144,6 +157,14 @@ onBeforeMount(() => {
 function productsAddPictureChange() {
   if (productsPictureRef.value.files[0]) {
     productAddImageUrl.value = URL.createObjectURL(productsPictureRef.value.files[0]);
+  }
+}
+
+async function onAddToCart(product) {
+  try {
+    await axios.post('/api/Order/cart-add/', { product: product.id });
+  } catch (e) {
+    alert(e.response?.data?.detail || 'Не удалось добавить в корзину');
   }
 }
 
@@ -324,6 +345,18 @@ function onProductAlbumViewClick(url) {
 
 <template>
   <h2>Товары</h2>
+
+    <div class="row g-2 mb-3">
+    <div class="col"><strong>Всего товаров:</strong> {{ stats.count || 0 }}</div>
+    <div class="col"><strong>Средняя цена:</strong> {{ Number(stats.avg_price || 0).toFixed(2) }} ₽</div>
+    <div class="col"><strong>Мин. цена:</strong> {{ Number(stats.min_price || 0).toFixed(2) }} ₽</div>
+    <div class="col"><strong>Макс. цена:</strong> {{ Number(stats.max_price || 0).toFixed(2) }} ₽</div>
+    <div class="col"><strong>На складе:</strong> {{ stats.total_stock || 0 }}</div>
+    <div class="col"><strong>В наличии:</strong> {{ stats.in_stock || 0 }}</div>
+    <div class="col"><strong>С фото:</strong> {{ stats.with_image || 0 }}</div>
+  </div>
+
+
   <a href="/api/Product/generate-excel/">Скачать excel</a>
 
   <!-- Фильтры -->
@@ -353,7 +386,7 @@ function onProductAlbumViewClick(url) {
   </div>
 
   <!-- Форма добавления -->
-  <form @submit.prevent.stop="onProductAdd" class="row g-2 mb-4">
+  <form @submit.prevent.stop="onProductAdd" class="row g-2 mb-4" >
     <div class="col">
       <div class="form-floating">
         <input type="text" class="form-control" v-model="productToAdd.name" required />
@@ -416,8 +449,7 @@ function onProductAlbumViewClick(url) {
       />
     </div>
     <div v-else class="text-muted small">нет фото</div>
-
-    <div>
+    <div v-if="canManage">
       <button
         class="btn btn-success me-2"
         @click="onProductEditClick(item)"
@@ -430,6 +462,25 @@ function onProductAlbumViewClick(url) {
         <i class="bi bi-x"></i>
       </button>
     </div>
+    <div v-else-if="isCustomer">
+      <button class="btn btn-primary" @click="onAddToCart(item)">
+        <i class="bi bi-cart-plus"></i> В корзину
+      </button>
+    </div>
+
+    <!-- <div>
+      <button
+        class="btn btn-success me-2"
+        @click="onProductEditClick(item)"
+        data-bs-toggle="modal"
+        data-bs-target="#editProductModal"
+      >
+        <i class="bi bi-pen-fill"></i>
+      </button>
+      <button class="btn btn-danger" @click="onRemoveClick(item)">
+        <i class="bi bi-x"></i>
+      </button>
+    </div> -->
   </div>
 
   <!-- Модалка редактирования -->
