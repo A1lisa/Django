@@ -28,12 +28,17 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework.permissions import IsAuthenticated
 
+import calendar
 
 ROLE_NAMES = {
     0: "Не определена",
     1: "Менеджер",
     2: "Покупатель",
 }
+def add_months(day, months):
+    index = day.month - 1 + months
+    year, month = day.year + index // 12, index % 12 + 1
+    return day.replace(year=year, month=month, day=min(day.day, calendar.monthrange(year, month)[1]))
 
 class OwnerFilterMixin:
     def get_queryset(self):
@@ -43,7 +48,7 @@ class OwnerFilterMixin:
         if not user.is_authenticated:
             return qs.none()
 
-        if user.is_superuser:
+        if user.is_superuser or user.profile.role == Profile.Role.manager:
             user_id = self.request.query_params.get('user')
             if user_id:
                 qs = qs.filter(user_id=user_id)
@@ -184,8 +189,8 @@ class OrderItemViewSet(OwnerFilterMixin,
             ),
             avg_price=Avg("price", default=0),
         )
-        stats["products"] = qs.values("product_id").distinct().count()
-        stats["orders"] = qs.values("order_id").distinct().count()
+        stats["products"] = qs.values("product_id").count()
+        stats["orders"] = qs.values("order_id").count()
 
         serializer = self.StatsSerializer(instance=stats)
         return Response(serializer.data)
@@ -211,7 +216,6 @@ class OrderViewSet(OwnerFilterMixin,
     def get_queryset(self):
         return super().get_queryset().exclude(status=Order.Status.CART)
 
-    # ----- Корзина: один заказ со статусом CART на пользователя -----
     @staticmethod
     def _get_cart(user):
         cart = Order.objects.filter(user=user, status=Order.Status.CART).first()
@@ -234,7 +238,8 @@ class OrderViewSet(OwnerFilterMixin,
                 "price": str(item.price),
                 "line_total": str(line),
             })
-        return Response({"id": cart.id, "items": data, "total": str(total)})
+        can_subscribe = bool(items)
+        return Response({"id": cart.id, "items": data, "total": str(total), "can_subscribe": can_subscribe})
 
     @action(detail=False, methods=["GET"], url_path="cart", permission_classes=[IsAuthenticated])
     def get_cart_data(self, request, *args, **kwargs):
@@ -289,6 +294,14 @@ class OrderViewSet(OwnerFilterMixin,
         if not items:
             return Response({"detail": "Корзина пуста"}, status=400)
 
+        is_subscription = str(request.data.get("subscription", False)).lower() in ("true", "1")
+        sub_period = None
+        if is_subscription:
+            try:
+                sub_period = int(request.data.get("sub_period"))
+            except (TypeError, ValueError):
+                sub_period = 0
+            
         total = Decimal("0")
         for item in items:
             item.price = item.product.price
@@ -296,13 +309,23 @@ class OrderViewSet(OwnerFilterMixin,
             total += item.price * item.quantity
 
         profile = getattr(request.user, "profile", None)
+        start = delivery.date()
         cart.status = Order.Status.NEW
         cart.date_order = timezone.now()
         cart.delivery_date = delivery
         cart.delivery_address = request.data.get("delivery_address") or (profile.address if profile else "")
         cart.delivery_phone = request.data.get("delivery_phone") or (profile.phone if profile else "")
         cart.total_amount = total
+        cart.subscription = is_subscription
+        if is_subscription:
+            cart.sub_period = sub_period
+            cart.start_data = start
+            cart.end_data = add_months(start, sub_period)
         cart.save()
+
+        if is_subscription:
+            SubscriptionLog.objects.create(order=cart, status=SubscriptionLog.Status.PENDING,
+                                           date_order=timezone.now().date(), user=request.user)
 
         return Response({"id": cart.id})
 
@@ -410,6 +433,29 @@ class SubViewSet(OwnerFilterMixin,
     
 class ProfileViewSet(GenericViewSet):
     queryset = User.objects.all()
+    @action(detail=False, url_path="register", methods=["POST"])
+    def register(self, request, *args, **kwargs):
+        username = request.data.get("username")
+        password = request.data.get("password")
+        if not username or not password:
+            return Response({"success": False, "error": "Введите логин и пароль"}, status=400)
+        if User.objects.filter(username=username).exists():
+            return Response({"success": False, "error": "Такой логин уже занят"}, status=400)
+
+        user = User.objects.create_user(
+            username=username,
+            password=password,
+            email=request.data.get("email", ""),
+            first_name=request.data.get("full_name", ""),
+        )
+        profile = user.profile
+        profile.role = Profile.Role.customer
+        profile.phone = request.data.get("phone", "")
+        profile.address = request.data.get("address", "")
+        profile.save()
+
+        django_login(request, user)
+        return Response({"success": True})
 
     @action(detail=False, url_path="refresh-totp", methods=['POST'])
     def refresh_totp(self, request, *args, **kwargs):
@@ -432,9 +478,6 @@ class ProfileViewSet(GenericViewSet):
         if not self.request.user.is_authenticated:
             return Response({'detail': 'Authentication credentials were not provided.'}, status=403)
 
-        profile = getattr(self.request.user, 'profile', None)
-        if not profile or not profile.totp_key:
-            return Response({'status': 'resticted'})
 
         class InnerSerializer(serializers.Serializer):
             key = serializers.CharField()
@@ -442,12 +485,12 @@ class ProfileViewSet(GenericViewSet):
         serializer = InnerSerializer(data=self.request.data)
         serializer.is_valid()
 
-        k = pyotp.totp.TOTP(profile.totp_key)
+        k = pyotp.totp.TOTP(self.request.user.profile.totp_key)
 
         if k.verify(serializer.validated_data['key']):
             request.session["totp_activated"] = True
             request.session['totp_timeout'] = (
-                datetime.datetime.now() + datetime.timedelta(seconds=30)
+                datetime.datetime.now() + datetime.timedelta(hours=1)
             ).timestamp()
             return Response({'status': 'ok'})
 
@@ -498,7 +541,7 @@ class ProfileViewSet(GenericViewSet):
 
     @action(detail=False, url_path="users", methods=['GET'])
     def get_users(self, request, *args, **kwargs):
-        if not request.user.is_superuser:
+        if not (request.user.is_superuser or request.user.profile.role == Profile.Role.manager):
             return Response([])
         users = User.objects.values('id', 'username', 'first_name', 'last_name')
         return Response(list(users))

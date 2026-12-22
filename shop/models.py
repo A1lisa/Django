@@ -32,12 +32,12 @@ def on_user_create(sender, instance, created, *args, **kwargs):
 
 class Order(models.Model):
     class Status(models.TextChoices):
-        CART = "CART", "Корзина"
-        NEW = "NEW", "Новый"
-        CONFIRMED = "ASSEMBLING", "Подтверждён"
-        DELIVERING = "DELIVERING", "В доставке"
-        DELIVERED = "DELIVERED", "Доставлен"
-        CANCELLED = "CANCELLED", "Отменён"
+        CART = "Корзина", "Корзина"
+        NEW = "Новый", "Новый"
+        CONFIRMED = "Подтверждён", "Подтверждён"
+        DELIVERING = "В доставке", "В доставке"
+        DELIVERED = "Доставлен", "Доставлен"
+        CANCELLED = "Отменён", "Отменён"
 
     user=models.ForeignKey("auth.user", verbose_name="Пользователь", on_delete=models.CASCADE, null=True)
     date_order=models.DateTimeField("Дата заказа", null=True, blank=True)

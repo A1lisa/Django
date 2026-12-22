@@ -2,6 +2,12 @@
 import { onBeforeMount, ref, computed } from 'vue';
 import axios from 'axios';
 
+import { storeToRefs } from 'pinia';
+import useProfileStore from '@/stores/profileStore';
+
+const profileStore = useProfileStore();
+const { canManage } = storeToRefs(profileStore);
+
 const orderItems = ref([]);
 const orders = ref([]);
 const ordersById = ref({});
@@ -11,6 +17,13 @@ const orderItemToAdd = ref({});
 const orderItemToEdit = ref({});
 const stats = ref({});
 
+const orderStatusLabels = {
+  'Новый': 'Новый',
+  'Подтверждён': 'Подтверждён',
+  'В доставке': 'В доставке',
+  'Доставлен': 'Доставлен',
+  'Отменён': 'Отменён',
+};
 const filters = ref({
   order: '',
   product: '',
@@ -62,12 +75,12 @@ async function onOrderItemAdd() {
   await axios.post("/api/OrderItem/", {
     ...orderItemToAdd.value,
   });
-  await fetchOrderItems(); // переподтягиваю
+  await fetchOrderItems(); 
 }
 
 async function onRemoveClick(orderItem) {
   await axios.delete(`/api/OrderItem/${orderItem.id}/`);
-  await fetchOrderItems(); // переподтягиваю
+  await fetchOrderItems(); 
 }
 
 async function onOrderItemEditClick(orderItem) {
@@ -77,6 +90,8 @@ async function onOrderItemEditClick(orderItem) {
 async function onUpdateOrderItem() {
   await axios.put(`/api/OrderItem/${orderItemToEdit.value.id}/`, {
     ...orderItemToEdit.value,
+    ...orderItemToEdit.value.quantity && { quantity: orderItemToEdit.value.quantity },
+    ...orderItemToEdit.value.price && { price: orderItemToEdit.value.price },
   });
   await fetchOrderItems();
 }
@@ -150,19 +165,24 @@ async function onUpdateOrderItem() {
     </div>
   </form>
 
-  <div v-for="item in filteredOrderItems" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
-    <div>{{ productsById[item.product]?.name || 'Товар удален' }} (Кол-во: {{ item.quantity }})</div>
-    <div>Заказ №{{ item.order }}</div>
+  <div
+    v-for="item in filteredOrderItems"
+    :key="item.id"
+    class="d-flex justify-content-between align-items-start border rounded p-3 mb-2"
+  >
     <div>
-      <button
-        class="btn btn-success me-2"
-        @click="onOrderItemEditClick(item)"
-        data-bs-toggle="modal"
-        data-bs-target="#editOrderItemModal"
-      >
+      <div class="fw-bold">{{ productsById[item.product]?.name || 'Товар удалён' }}</div>
+      <div class="small text-muted">        
+        Заказ №{{ item.order }} · {{ orderStatusLabels[ordersById[item.order]?.status] || ordersById[item.order]?.status || '—' }}
+      </div>
+      <div>Количество: {{ item.quantity }} · цена: {{ item.price }} ₽</div>
+      <div>Сумма: {{ (Number(item.price) * item.quantity).toFixed(2) }} ₽</div>
+    </div>
+    <div v-if="canManage" class="d-flex gap-2">
+      <button class="btn btn-success btn-sm" @click="onOrderItemEditClick(item)" data-bs-toggle="modal" data-bs-target="#editOrderItemModal">
         <i class="bi bi-pen-fill"></i>
       </button>
-      <button class="btn btn-danger" @click="onRemoveClick(item)">
+      <button class="btn btn-danger btn-sm" @click="onRemoveClick(item)">
         <i class="bi bi-x"></i>
       </button>
     </div>

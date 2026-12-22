@@ -5,6 +5,7 @@ import OrderList from '../components/OrderList.vue'
 import OrderItemList from '../components/OrderItemList.vue'
 import SubscriptionLogList from '../components/SubscriptionLogList.vue'
 import LoginPage from '@/pages/LoginPage.vue'
+import RegisterView from '@/pages/RegisterView.vue'
 import useProfileStore from '@/stores/profileStore'
 import TOTPPage from '@/pages/TOTPPage.vue'
 import CartList from '../components/CartList.vue'
@@ -14,7 +15,12 @@ const router = createRouter({
   linkActiveClass: 'active',
   linkExactActiveClass: 'active-exact',
   routes: [
-    { path: '/cart', component: CartList },
+    { 
+      path: '/register', name: 'register', component: RegisterView 
+    },
+    { 
+      path: '/cart', component: CartList 
+    },
     {
       path: "/",
       redirect: "/products"

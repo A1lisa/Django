@@ -4,7 +4,7 @@ from shop.models import Product, Picture, OrderItem, Order, FlowerCategory, Subs
 
 def check_owner(serializer, obj):
     request = serializer.context.get('request')
-    if obj is None or request is None or request.user.is_superuser:
+    if obj is None or request is None or request.user.is_superuser or request.user.profile.role == request.user.profile.Role.manager:
         return obj
     if not request.user.is_authenticated or obj.user != request.user:
         raise serializers.ValidationError("Эта запись принадлежит другому пользователю")
@@ -22,24 +22,11 @@ class PictureSerializer(serializers.ModelSerializer):
         fields = ["id", "image"]
 
 class ProductSerializer(serializers.ModelSerializer):
-    #category = FlowerCategorySerializer()#(read_only=True)
     photos = PictureSerializer(many=True, read_only=True)
 
     class Meta:
         model = Product
         fields = ['id', 'name', 'category', 'price', 'description', 'image', 'images', 'in_stock', 'stock_quantity', 'is_subscription', "photos",]
-
-
-# class CustomerSerializer(serializers.ModelSerializer):
-#     def create(self, validated_data):
-#         if 'request' in self.context and self.context['request'].user.is_authenticated:
-#             validated_data['user'] = self.context['request'].user
-
-#         return super().create(validated_data)
-
-#     class Meta:
-#             model = Customer
-#             fields = ['id', 'full_name', 'email', 'phone', 'address', 'user']
 
 class OrderSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
@@ -60,8 +47,7 @@ class OrderSerializer(serializers.ModelSerializer):
             read_only_fields = ("user",)
 
 class OrderItemSerializer(serializers.ModelSerializer):
-    # order=OrderSerializer(read_only=True)
-     #product=ProductSerializer(read_only=True)
+    order_status = serializers.CharField(source="order.status", read_only=True)
     def create(self, validated_data):
             if 'request' in self.context and self.context['request'].user.is_authenticated:
                 validated_data['user'] = self.context['request'].user
@@ -77,7 +63,6 @@ class OrderItemSerializer(serializers.ModelSerializer):
           read_only_fields = ("user",)
 
 class SubscriptionLogSerializer(serializers.ModelSerializer):
-     #order=OrderSerializer(read_only=True)
     def create(self, validated_data):
         if 'request' in self.context and self.context['request'].user.is_authenticated:
             validated_data['user'] = self.context['request'].user

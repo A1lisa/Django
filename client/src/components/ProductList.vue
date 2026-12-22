@@ -21,15 +21,12 @@ const productAddImageUrl = ref();
 const productsEditPictureRef = ref();
 const productEditImageUrl = ref();
 
-// Для альбома
 const albumProduct = ref({ images: [] });
 const productPhotosPictureRef = ref();
 const productAlbumViewUrl = ref(null);
 
-// Новые фото, которые ещё не загружены на сервер
 const albumNewImages = ref([]);
 
-// === Фильтры ===
 const filters = ref({
   name: '',
   category: '',
@@ -53,11 +50,9 @@ const filteredProducts = computed(() => {
   });
 });
 
-// === Альбом: объединённый список ===
 const albumUrls = computed(() => {
   const list = [];
 
-  // Главное фото
   if (albumProduct.value.image) {
     list.push({
       type: 'main',
@@ -67,7 +62,6 @@ const albumUrls = computed(() => {
     });
   }
 
-  // Дополнительные фото (M2M)
   for (const img of albumProduct.value.images || []) {
     if (img && img.image) {
       list.push({
@@ -98,7 +92,6 @@ function albumNext() {
   }
 }
 
-// ====================== Загрузка данных ======================
 
 async function fetchPictures() {
   const r = await axios.get('/api/Picture/');
@@ -111,7 +104,6 @@ async function fetchProducts() {
   const r = await axios.get('/api/Product/');
 
   products.value = r.data.map(product => {
-    // Собираем объекты картинок из id
     const images = (product.images || [])
       .map(idOrObj => {
         if (typeof idOrObj === 'object') return idOrObj;
@@ -125,7 +117,6 @@ async function fetchProducts() {
     };
   });
 
-  // Если альбом открыт — обновляем его
   if (albumProduct.value.id) {
     const updated = products.value.find(p => p.id === albumProduct.value.id);
     if (updated) {
@@ -152,12 +143,16 @@ onBeforeMount(() => {
   fetchFlowerCategories();
 });
 
-// ====================== Добавление товара ======================
 
 function productsAddPictureChange() {
   if (productsPictureRef.value.files[0]) {
     productAddImageUrl.value = URL.createObjectURL(productsPictureRef.value.files[0]);
   }
+}
+
+const detailsProduct = ref({});
+function onProductDetailsClick(product) {
+  detailsProduct.value = { ...product };
 }
 
 async function onAddToCart(product) {
@@ -194,7 +189,6 @@ async function onProductAdd() {
   await fetchProducts();
 }
 
-// ====================== Редактирование товара ======================
 
 function onProductEditClick(product) {
   productToEdit.value = { ...product };
@@ -229,14 +223,11 @@ async function onUpdateProduct() {
   await fetchProducts();
 }
 
-// ====================== Удаление товара ======================
-
 async function onRemoveClick(product) {
   await axios.delete(`/api/Product/${product.id}/`);
   await fetchProducts();
 }
 
-// ====================== Альбом ======================
 
 function onProductAlbumClick(product) {
   albumProduct.value = {
@@ -247,7 +238,6 @@ function onProductAlbumClick(product) {
   productAlbumViewUrl.value = product.image || product.images?.[0]?.image || null;
 }
 
-// Выбор новых файлов в альбоме
 function onAlbumFilesChange() {
   const files = Array.from(productPhotosPictureRef.value.files || []);
   for (const file of files) {
@@ -264,7 +254,6 @@ function removeNewAlbumImage(index) {
   albumNewImages.value.splice(index, 1);
 }
 
-// Загрузка новых картинок на сервер → возвращает массив id
 async function uploadNewPictures(files) {
   const ids = [];
   for (const item of files) {
@@ -278,13 +267,11 @@ async function uploadNewPictures(files) {
   return ids;
 }
 
-// Сохранение новых фото в альбом
 async function onProductPhotosAdd() {
   if (!albumNewImages.value.length) return;
 
   const newIds = await uploadNewPictures(albumNewImages.value);
 
-  // Текущие id дополнительных фото
   const currentIds = (albumProduct.value.images || []).map(img => img.id);
 
   const allIds = [...currentIds, ...newIds];
@@ -293,7 +280,6 @@ async function onProductPhotosAdd() {
     images: allIds,
   });
 
-  // Чистим временные url
   for (const item of albumNewImages.value) {
     URL.revokeObjectURL(item.url);
   }
@@ -302,12 +288,9 @@ async function onProductPhotosAdd() {
   await fetchProducts();
 }
 
-// Удаление дополнительного фото
 async function onProductPhotoRemoveClick(photo) {
-  // Удаляем саму Picture
   await axios.delete(`/api/Picture/${photo.id}/`);
 
-  // Обновляем список images у товара
   const currentIds = (albumProduct.value.images || [])
     .filter(img => img.id !== photo.id)
     .map(img => img.id);
@@ -323,7 +306,6 @@ async function onProductPhotoRemoveClick(photo) {
   await fetchProducts();
 }
 
-// Удаление главного фото
 async function onMainImageRemove() {
   if (!albumProduct.value.id) return;
 
@@ -346,7 +328,7 @@ function onProductAlbumViewClick(url) {
 <template>
   <h2>Товары</h2>
 
-    <div class="row g-2 mb-3">
+    <div v-if="canManage" class="row g-2 mb-3">
     <div class="col"><strong>Всего товаров:</strong> {{ stats.count || 0 }}</div>
     <div class="col"><strong>Средняя цена:</strong> {{ Number(stats.avg_price || 0).toFixed(2) }} ₽</div>
     <div class="col"><strong>Мин. цена:</strong> {{ Number(stats.min_price || 0).toFixed(2) }} ₽</div>
@@ -357,9 +339,8 @@ function onProductAlbumViewClick(url) {
   </div>
 
 
-  <a href="/api/Product/generate-excel/">Скачать excel</a>
+  <a  v-if="canManage" href="/api/Product/generate-excel/">Скачать excel</a>
 
-  <!-- Фильтры -->
   <div class="row g-2 mb-3">
     <div class="col">
       <input class="form-control form-control-sm" v-model="filters.name" placeholder="Название" />
@@ -376,17 +357,9 @@ function onProductAlbumViewClick(url) {
     <div class="col-auto">
       <input type="number" class="form-control form-control-sm" v-model="filters.priceTo" placeholder="Цена до" />
     </div>
-    <div class="col-auto">
-      <select class="form-select form-select-sm" v-model="filters.image">
-        <option value="">Все фото</option>
-        <option value="yes">С фото</option>
-        <option value="no">Без фото</option>
-      </select>
-    </div>
   </div>
 
-  <!-- Форма добавления -->
-  <form @submit.prevent.stop="onProductAdd" class="row g-2 mb-4" >
+  <form v-if="canManage" @submit.prevent.stop="onProductAdd" class="row g-2 mb-4" >
     <div class="col">
       <div class="form-floating">
         <input type="text" class="form-control" v-model="productToAdd.name" required />
@@ -430,60 +403,79 @@ function onProductAlbumViewClick(url) {
     </div>
   </form>
 
-  <!-- Список товаров -->
-  <div
+    <div
     v-for="item in filteredProducts"
     :key="item.id"
-    class="d-flex justify-content-between align-items-center border p-2 mb-2"
+    class="d-flex justify-content-between align-items-start border rounded p-3 mb-2"
   >
-    <div>{{ item.name }} — {{ item.price }} ₽</div>
-    <div>{{ categoriesById[item.category]?.name }}</div>
+    <div>
+      <div class="fw-bold">{{ item.name }}</div>
+      <div>{{ item.price }} ₽</div>
+      <div class="small text-muted">{{ categoriesById[item.category]?.name }}</div>
+      <div class="small" :class="item.stock_quantity > 0 ? 'text-success' : 'text-danger'">
+        {{ item.stock_quantity > 0 ? 'В наличии: ' + item.stock_quantity : 'Нет в наличии' }}
+      </div>
+      <button
+        class="btn btn-link btn-sm p-0 mt-1"
+        data-bs-toggle="modal"
+        data-bs-target="#productDetailsModal"
+        @click="onProductDetailsClick(item)"
+      >Подробнее</button>
+    </div>
 
-    <div v-if="item.image || item.images?.length">
+    <div class="d-flex flex-column align-items-end gap-2">
       <img
+        v-if="item.image || item.images?.length"
         :src="item.image || item.images[0]?.image"
-        style="max-height: 60px; cursor: pointer;"
+        style="width: 90px; height: 90px; object-fit: cover; cursor: pointer;"
         @click="onProductAlbumClick(item)"
         data-bs-toggle="modal"
         data-bs-target="#productAlbumModal"
       />
-    </div>
-    <div v-else class="text-muted small">нет фото</div>
-    <div v-if="canManage">
-      <button
-        class="btn btn-success me-2"
-        @click="onProductEditClick(item)"
-        data-bs-toggle="modal"
-        data-bs-target="#editProductModal"
-      >
-        <i class="bi bi-pen-fill"></i>
-      </button>
-      <button class="btn btn-danger" @click="onRemoveClick(item)">
-        <i class="bi bi-x"></i>
-      </button>
-    </div>
-    <div v-else-if="isCustomer">
-      <button class="btn btn-primary" @click="onAddToCart(item)">
+      <div v-else class="text-muted small">Нет фото</div>
+
+      <div v-if="canManage" class="d-flex gap-2">
+        <button
+          class="btn btn-success btn-sm"
+          @click="onProductEditClick(item)"
+          data-bs-toggle="modal"
+          data-bs-target="#editProductModal"
+        >
+          <i class="bi bi-pen-fill"></i>
+        </button>
+        <button class="btn btn-danger btn-sm" @click="onRemoveClick(item)">
+          <i class="bi bi-x"></i>
+        </button>
+      </div>
+      <button v-else-if="isCustomer" class="btn btn-primary btn-sm" @click="onAddToCart(item)">
         <i class="bi bi-cart-plus"></i> В корзину
       </button>
     </div>
-
-    <!-- <div>
-      <button
-        class="btn btn-success me-2"
-        @click="onProductEditClick(item)"
-        data-bs-toggle="modal"
-        data-bs-target="#editProductModal"
-      >
-        <i class="bi bi-pen-fill"></i>
-      </button>
-      <button class="btn btn-danger" @click="onRemoveClick(item)">
-        <i class="bi bi-x"></i>
-      </button>
-    </div> -->
   </div>
 
-  <!-- Модалка редактирования -->
+  <div class="modal fade" id="productDetailsModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h1 class="modal-title fs-5">{{ detailsProduct.name }}</h1>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-2"><strong>Цена:</strong> {{ detailsProduct.price }} ₽</p>
+          <p class="mb-2"><strong>Категория:</strong> {{ categoriesById[detailsProduct.category]?.name }}</p>
+          <p class="mb-2">
+            <strong>Наличие:</strong>
+            {{ detailsProduct.stock_quantity > 0 ? detailsProduct.stock_quantity : 'нет в наличии' }}
+          </p>
+          <p class="mb-0" style="white-space: pre-line">{{ detailsProduct.description }}</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal fade" id="editProductModal" tabindex="-1">
     <div class="modal-dialog">
       <div class="modal-content">
@@ -534,7 +526,6 @@ function onProductAlbumViewClick(url) {
     </div>
   </div>
 
-  <!-- Модалка альбома -->
   <div class="modal fade" id="productAlbumModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
       <div class="modal-content">
@@ -544,8 +535,7 @@ function onProductAlbumViewClick(url) {
         </div>
 
         <div class="modal-body">
-          <!-- Загрузка новых фото -->
-          <div class="mb-3">
+          <div v-if="canManage" class="mb-3">
             <input
               class="form-control"
               type="file"
@@ -574,7 +564,6 @@ function onProductAlbumViewClick(url) {
             </button>
           </div>
 
-          <!-- Большое превью -->
           <div v-if="productAlbumViewUrl" class="d-flex align-items-center justify-content-center gap-2 mb-3">
             <button
               type="button"
@@ -597,9 +586,7 @@ function onProductAlbumViewClick(url) {
             </button>
           </div>
 
-          <!-- Миниатюры -->
           <div class="row g-2">
-            <!-- Главное фото -->
             <div class="col-3 position-relative" v-if="albumProduct.image">
               <img
                 :src="albumProduct.image"
@@ -607,7 +594,7 @@ function onProductAlbumViewClick(url) {
                 style="cursor: pointer; border: 2px solid #0d6efd;"
                 @click="onProductAlbumViewClick(albumProduct.image)"
               />
-              <button
+              <button v-if="canManage"
                 type="button"
                 class="btn btn-sm btn-danger position-absolute top-0 end-0"
                 @click="onMainImageRemove"
@@ -615,7 +602,6 @@ function onProductAlbumViewClick(url) {
               <small class="text-muted d-block text-center">Главное</small>
             </div>
 
-            <!-- Дополнительные фото -->
             <div
               class="col-3 position-relative"
               v-for="photo in albumProduct.images"
@@ -627,7 +613,7 @@ function onProductAlbumViewClick(url) {
                 style="cursor: pointer;"
                 @click="onProductAlbumViewClick(photo.image)"
               />
-              <button
+              <button v-if="canManage"
                 type="button"
                 class="btn btn-sm btn-danger position-absolute top-0 end-0"
                 @click="onProductPhotoRemoveClick(photo)"

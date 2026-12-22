@@ -6,9 +6,12 @@ const cart = ref({ id: null, items: [], total: '0' });
 const deliveryDate = ref('');
 const deliveryAddress = ref('');
 const deliveryPhone = ref('');
+const subscription = ref(false);
+const subPeriod = ref(3);
 const message = ref('');
 
 const isEmpty = computed(() => cart.value.items.length === 0);
+const canSubscribe = computed(() => cart.value.can_subscribe);
 
 async function loadCart() {
   const r = await axios.get('/api/Order/cart/');
@@ -48,6 +51,8 @@ async function checkout() {
       delivery_date: deliveryDate.value,
       delivery_address: deliveryAddress.value,
       delivery_phone: deliveryPhone.value,
+      subscription: subscription.value,
+      sub_period: subPeriod.value,
     });
     message.value = `Заказ №${r.data.id} оформлен`;
     await loadCart();
@@ -98,6 +103,16 @@ onBeforeMount(loadCart);
       <div class="col-md-2">
         <label class="form-label">Телефон</label>
         <input type="text" class="form-control" v-model="deliveryPhone" placeholder="Если пусто — из профиля" />
+      </div>
+      <div v-if="canSubscribe" class="col-md-6 d-flex align-items-center gap-2">
+        <input id="sub" type="checkbox" class="form-check-input mt-0" v-model="subscription" />
+        <label for="sub" class="mb-0">Оформить как подписку, на</label>
+        <select class="form-select w-auto" v-model.number="subPeriod" :disabled="!subscription">
+          <option :value="1">1 месяц</option>
+          <option :value="3">3 месяца</option>
+          <option :value="6">6 месяцев</option>
+          <option :value="12">12 месяцев</option>
+        </select>
       </div>
       <div class="col-md-2 d-flex align-items-end">
         <button class="btn btn-primary w-100">Оформить</button>

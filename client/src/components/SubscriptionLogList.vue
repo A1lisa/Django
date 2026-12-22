@@ -2,12 +2,26 @@
 import { onBeforeMount, ref, computed } from 'vue';
 import axios from 'axios';
 
+import { storeToRefs } from 'pinia';
+import useProfileStore from '@/stores/profileStore';
+
+const profileStore = useProfileStore();
+const { canManage } = storeToRefs(profileStore);
+
 const subscriptionLogs = ref([]);
 const orders = ref([]);
 const ordersById = ref({});
 const subscriptionLogToAdd = ref({});
 const subscriptionLogToEdit = ref({});
 const stats = ref({});
+
+const subscriptionStatuses = [
+  'Оформлена',
+  'Активна',
+  'Приостановлена',
+  'Завершена',
+  'Отменена',
+];
 
 const filters = ref({
   id: '',
@@ -55,12 +69,12 @@ async function onSubscriptionLogAdd() {
   await axios.post("/api/Subscription/", {
     ...subscriptionLogToAdd.value,
   });
-  await fetchSubscriptionLogs(); // переподтягиваю
+  await fetchSubscriptionLogs(); 
 }
 
 async function onRemoveClick(subscriptionLog) {
   await axios.delete(`/api/Subscription/${subscriptionLog.id}/`);
-  await fetchSubscriptionLogs(); // переподтягиваю
+  await fetchSubscriptionLogs(); 
 }
 
 async function onSubscriptionLogEditClick(subscriptionLog) {
@@ -95,7 +109,10 @@ async function onUpdateSubscriptionLog() {
       <input class="form-control form-control-sm" v-model="filters.id" placeholder="№" />
     </div>
     <div class="col">
-      <input class="form-control form-control-sm" v-model="filters.status" placeholder="Статус" />
+      <select class="form-select form-select-sm" v-model="filters.status">
+        <option value="">Все статусы</option>
+        <option v-for="s in subscriptionStatuses" :key="s" :value="s">{{ s }}</option>
+      </select>
     </div>
     <div class="col">
       <select class="form-select form-select-sm" v-model="filters.order">
@@ -122,7 +139,10 @@ async function onUpdateSubscriptionLog() {
     </div>
     <div class="col">
       <div class="form-floating">
-        <input type="text" class="form-control" v-model="subscriptionLogToAdd.status" required />
+        <select class="form-select" v-model="subscriptionLogToAdd.status" required>
+          <option value="" disabled>Выберите статус</option>
+          <option v-for="s in subscriptionStatuses" :key="s" :value="s">{{ s }}</option>
+        </select>
         <label for="floatingInput">Статус подписки</label>
       </div>
     </div>
@@ -139,19 +159,24 @@ async function onUpdateSubscriptionLog() {
     </div>
   </form>
 
-  <div v-for="item in filteredSubscriptionLogs" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
-    <div>Лог №{{ item.id }} — {{ item.status }}</div>
-    <div>Заказ №{{ item.order }}</div>
+  <div
+    v-for="item in filteredSubscriptionLogs"
+    :key="item.id"
+    class="d-flex justify-content-between align-items-start border rounded p-3 mb-2"
+  >
     <div>
-      <button
-        class="btn btn-success me-2"
-        @click="onSubscriptionLogEditClick(item)"
-        data-bs-toggle="modal"
-        data-bs-target="#editSubscriptionLogModal"
-      >
+      <div class="fw-bold">Подписка №{{ item.id }} — {{ item.status }}</div>
+      <div class="small text-muted">Заказ №{{ item.order }} · оформлена {{ item.date_order }}</div>
+      <div class="small" v-if="ordersById[item.order]?.subscription">
+        Период: {{ ordersById[item.order].sub_period }} мес., с {{ ordersById[item.order].start_data }}
+        по {{ ordersById[item.order].end_data }}
+      </div>
+    </div>
+    <div v-if="canManage" class="d-flex gap-2">
+      <button class="btn btn-success btn-sm" @click="onSubscriptionLogEditClick(item)" data-bs-toggle="modal" data-bs-target="#editSubscriptionLogModal">
         <i class="bi bi-pen-fill"></i>
       </button>
-      <button class="btn btn-danger" @click="onRemoveClick(item)">
+      <button class="btn btn-danger btn-sm" @click="onRemoveClick(item)">
         <i class="bi bi-x"></i>
       </button>
     </div>
@@ -172,7 +197,9 @@ async function onUpdateSubscriptionLog() {
             <label for="floatingInput">Заказ</label>
           </div>
           <div class="form-floating mb-2">
-            <input type="text" class="form-control" v-model="subscriptionLogToEdit.status" />
+            <select class="form-select" v-model="subscriptionLogToEdit.status">
+              <option v-for="s in subscriptionStatuses" :key="s" :value="s">{{ s }}</option>
+            </select>
             <label for="floatingInput">Статус подписки</label>
           </div>
           <div class="form-floating">

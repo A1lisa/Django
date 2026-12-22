@@ -1,8 +1,6 @@
 <script setup>
-import axios from "axios";
 import { ref } from "vue";
 import useProfileStore from "@/stores/profileStore";
-import { storeToRefs } from 'pinia';
 
 const profileStore = useProfileStore();
 

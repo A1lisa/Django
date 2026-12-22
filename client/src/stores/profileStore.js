@@ -12,7 +12,6 @@ const useProfileStore = defineStore('profileStore', () => {
     const userId = ref(null);
     const isSuperuser=ref(false);
     const router = useRouter();
-    //const isManager=computed(() => isAuthenticated.value && role.value!==2);
 
     async function fetchMe() {
         const r = await axios.get("/api/profile/me/");
@@ -54,7 +53,6 @@ const useProfileStore = defineStore('profileStore', () => {
         isSuperuser,
         canManage,
         isCustomer,
-        //isManager,
 
         fetchMe,
         login,

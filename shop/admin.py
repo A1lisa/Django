@@ -32,3 +32,4 @@ class OrderItemAdmin(admin.ModelAdmin):
 @admin.register(SubscriptionLog)
 class SubscriptionLogAdmin(admin.ModelAdmin):
     list_display = ("id", "order", "status", "date_order")
+

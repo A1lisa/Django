@@ -1,6 +1,19 @@
 <script setup>
 import { onBeforeMount, ref, computed } from 'vue';
 import axios from 'axios';
+import { storeToRefs } from 'pinia';
+import useProfileStore from '@/stores/profileStore';
+
+const profileStore = useProfileStore();
+const { canManage } = storeToRefs(profileStore);
+
+const orderStatusLabels = {
+  'Новый': 'Новый',
+  'Подтверждён': 'Подтверждён',
+  'В доставке': 'В доставке',
+  'Доставлен': 'Доставлен',
+  'Отменён': 'Отменён',
+};
 
 const orders = ref([]);
 const orderToAdd = ref({});
@@ -34,7 +47,7 @@ async function fetchStats() {
 
 onBeforeMount(async () => {
   const r = await axios.get("/api/profile/users/");
-  users.value = r.data;          // для не-суперюзера придёт []
+  users.value = r.data;          
   await fetchOrders();
 });
 
@@ -44,7 +57,6 @@ async function fetchOrders() {
   orders.value = r.data;
   await fetchStats();
 }
-
 
 async function onOrderAdd() {
   const now = new Date().toISOString();
@@ -68,12 +80,15 @@ async function onRemoveClick(order) {
 }
 
 async function onOrderEditClick(order) {
-  orderToEdit.value = { ...order };
+  orderToEdit.value = { ...order};
 }
 
 async function onUpdateOrder() {
   await axios.put(`/api/Order/${orderToEdit.value.id}/`, {
-    ...orderToEdit.value,
+    ...orderToEdit.value.status && { status: orderToEdit.value.status },
+    ...orderToEdit.value.delivery_address && { delivery_address: orderToEdit.value.delivery_address },
+    ...orderToEdit.value.delivery_phone && { delivery_phone: orderToEdit.value.delivery_phone },
+    ...orderToEdit.value.delivery_date && { delivery_date: orderToEdit.value.delivery_date },
   });
   await fetchOrders();
 }
@@ -81,7 +96,7 @@ async function onUpdateOrder() {
 
 <template>
   <h2>Заказы</h2>
-  <div class="row g-2 mb-3">
+  <div v-if="canManage" class="row g-2 mb-3">
     <div class="col"><strong>Всего заказов:</strong> {{ stats.count || 0 }}</div>
     <div class="col"><strong>Сумма:</strong> {{ Number(stats.total_amount || 0).toFixed(2) }} ₽</div>
     <div class="col"><strong>Средний чек:</strong> {{ Number(stats.avg_amount || 0).toFixed(2) }} ₽</div>
@@ -90,7 +105,7 @@ async function onUpdateOrder() {
     <div class="col"><strong>Подписок:</strong> {{ stats.subscriptions || 0 }}</div>
   </div>
 
-  <div class="mb-3" v-if="stats.by_status?.length">
+  <div class="mb-3" v-if="canManage && stats.by_status?.length">
     <strong>По статусам:</strong>
     <span v-for="s in stats.by_status" :key="s.status" class="me-3">
       {{ s.status }} — {{ s.count }}
@@ -102,7 +117,10 @@ async function onUpdateOrder() {
       <input class="form-control form-control-sm" v-model="filters.id" placeholder="№" />
     </div>
     <div class="col">
-      <input class="form-control form-control-sm" v-model="filters.status" placeholder="Статус" />
+      <select class="form-select form-select-sm" v-model="filters.status">
+        <option value="">Все статусы</option>
+        <option v-for="(label, code) in orderStatusLabels" :key="code" :value="code">{{ label }}</option>
+      </select>
     </div>
     <div class="col">
       <input class="form-control form-control-sm" v-model="filters.delivery_address" placeholder="Адрес доставки" />
@@ -122,10 +140,13 @@ async function onUpdateOrder() {
     </select>
   </div>
 
-  <form @submit.prevent.stop="onOrderAdd" class="row g-2 mb-4">
+  <form v-if="canManage" @submit.prevent.stop="onOrderAdd" class="row g-2 mb-4">
     <div class="col">
       <div class="form-floating">
-        <input type="text" class="form-control" v-model="orderToAdd.status" required />
+        <select class="form-select" v-model="orderToAdd.status" required>
+          <option value="" disabled>Выберите статус</option>
+          <option v-for="(label, code) in orderStatusLabels" :key="code" :value="code">{{ label }}</option>
+        </select>
         <label for="floatingInput">Статус</label>
       </div>
     </div>
@@ -148,19 +169,26 @@ async function onUpdateOrder() {
     </div>
   </form>
 
-  <div v-for="item in filteredOrders" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
-    <div>Заказ №{{ item.id }} — {{ item.status }}</div>
-    <div>{{ item.delivery_address || 'адрес не указан' }}</div>
+  <div
+    v-for="item in filteredOrders"
+    :key="item.id"
+    class="d-flex justify-content-between align-items-start border rounded p-3 mb-2"
+  >
     <div>
-      <button
-        class="btn btn-success me-2"
-        @click="onOrderEditClick(item)"
-        data-bs-toggle="modal"
-        data-bs-target="#editOrderModal"
-      >
+      <div class="fw-bold">Заказ №{{ item.id }} — {{ orderStatusLabels[item.status] || item.status }}</div>
+      <div class="small text-muted">{{ item.delivery_address || 'Адрес не указан' }}</div>
+      <div>Сумма: {{ item.total_amount }} ₽</div>
+      <div class="small" v-if="item.delivery_date">Доставка: {{ new Date(item.delivery_date).toLocaleString() }}</div>
+      <div class="small" v-if="item.delivery_phone">Телефон: {{ item.delivery_phone }}</div>
+      <div class="small" v-if="item.subscription">
+        Подписка: {{ item.sub_period }} мес., с {{ item.start_data }} по {{ item.end_data }}
+      </div>
+    </div>
+    <div v-if="canManage" class="d-flex gap-2">
+      <button class="btn btn-success btn-sm" @click="onOrderEditClick(item)" data-bs-toggle="modal" data-bs-target="#editOrderModal">
         <i class="bi bi-pen-fill"></i>
       </button>
-      <button class="btn btn-danger" @click="onRemoveClick(item)">
+      <button class="btn btn-danger btn-sm" @click="onRemoveClick(item)">
         <i class="bi bi-x"></i>
       </button>
     </div>
@@ -175,23 +203,29 @@ async function onUpdateOrder() {
         </div>
         <div class="modal-body">
           <div class="form-floating mb-2">
-            <input type="text" class="form-control" v-model="orderToEdit.status" />
+            <select class="form-select" v-model="orderToEdit.status">
+              <option v-for="(label, code) in orderStatusLabels" :key="code" :value="code">{{ label }}</option>
+            </select>
             <label for="floatingInput">Статус</label>
           </div>
           <div class="form-floating mb-2">
             <input type="text" class="form-control" v-model="orderToEdit.delivery_address" />
             <label for="floatingInput">Адрес доставки</label>
           </div>
-          <div class="form-floating">
+          <div class="form-floating mb-2">
             <input type="text" class="form-control" v-model="orderToEdit.delivery_phone" />
             <label for="floatingInput">Телефон получателя</label>
+          </div>
+          <div class="form-floating">
+            <input type="datetime-local" class="form-control" v-model="orderToEdit.delivery_date" />
+            <label>Дата доставки</label>
           </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
             Close
           </button>
-          <button
+          <button 
             data-bs-dismiss="modal"
             type="button"
             class="btn btn-primary"

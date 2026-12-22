@@ -2,6 +2,14 @@
 import { onBeforeMount, ref, computed} from 'vue';
 import axios from 'axios';
 
+import { storeToRefs } from 'pinia';
+import useProfileStore from '@/stores/profileStore';
+
+const seasonOptions = ['Весна', 'Лето', 'Осень', 'Зима', 'Круглый год']; 
+
+const profileStore = useProfileStore();
+const { canManage } = storeToRefs(profileStore);
+
 const flowerCategories = ref([]);
 const flowerCategoryToAdd = ref({});
 const flowerCategoryToEdit = ref({});
@@ -60,24 +68,26 @@ async function flowerCategoriesEditPictureChange() {
   flowerCategoryEditImageUrl.value = URL.createObjectURL(flowerCategoriesEditPictureRef.value.files[0]);
 }
 
+const detailsCategory = ref({});
+function onCategoryDetailsClick(category) {
+  detailsCategory.value = { ...category };
+}
+
 async function onFlowerCategoryAdd() {
   const formData = new FormData();
 
-  // вытаскиваем выбранный файл с формы через flowerCategoriesPictureRef.value.files
   if (flowerCategoriesPictureRef.value.files[0]) {
     formData.append('image', flowerCategoriesPictureRef.value.files[0]);
   }
 
-  // явно привязываем поля из flowerCategoryToAdd
   formData.set('name', flowerCategoryToAdd.value.name);
   formData.set('season', flowerCategoryToAdd.value.season);
   formData.set('description', flowerCategoryToAdd.value.description);
 
-  // указываем в заголовке, что отправляем данные с файлом
   await axios.post("/api/FlowerCategory/", formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
-  await fetchFlowerCategories(); // переподтягиваю
+  await fetchFlowerCategories();
 }
 
 async function onRemoveClick(flowerCategory) {
@@ -93,7 +103,6 @@ async function onFlowerCategoryEditClick(flowerCategory) {
 async function onUpdateFlowerCategory() {
   const formData = new FormData();
 
-  // файл отправляем только если выбрали новый, иначе картинка не меняется
   if (flowerCategoriesEditPictureRef.value.files[0]) {
     formData.append('image', flowerCategoriesEditPictureRef.value.files[0]);
   }
@@ -115,13 +124,13 @@ function onImageClick(url) {
 
 <template>
   <h2>Категории</h2>
-    <div class="row g-2 mb-3">
+    <div v-if="canManage" class="row g-2 mb-3">
       <div class="col"><strong>Всего категорий:</strong> {{ stats.count || 0 }}</div>
       <div class="col"><strong>С фото:</strong> {{ stats.with_image || 0 }}</div>
    </div>
 
-    <div class="mb-3" v-if="stats.by_season?.length">
-      <strong>По сезонам:</strong>
+    <div class="mb-3" v-if="canManage && stats.by_season?.length">
+      <strong>По сезонам: </strong>
       <span v-for="s in stats.by_season" :key="s.season" class="me-3">
         {{ s.season || 'Не указан' }} — {{ s.count }}
       </span>
@@ -137,16 +146,9 @@ function onImageClick(url) {
         <option :value="s" v-for="s in seasons" :key="s">{{ s }}</option>
       </select>
     </div>
-    <div class="col-auto">
-      <select class="form-select form-select-sm" v-model="filters.image">
-        <option value="">Все фото</option>
-        <option value="yes">С фото</option>
-        <option value="no">Без фото</option>
-      </select>
-    </div>
   </div>
 
-  <form  @submit.prevent.stop="onFlowerCategoryAdd" class="row g-2 mb-4">
+  <form v-if="canManage" @submit.prevent.stop="onFlowerCategoryAdd" class="row g-2 mb-4">
     <div class="col">
       <div class="form-floating">
         <input type="text" class="form-control" v-model="flowerCategoryToAdd.name" required />
@@ -155,7 +157,10 @@ function onImageClick(url) {
     </div>
     <div class="col">
       <div class="form-floating">
-        <input type="text" class="form-control" v-model="flowerCategoryToAdd.season" required />
+        <select class="form-select" v-model="flowerCategoryToAdd.season" required>
+          <option value="" disabled>Выберите сезон</option>
+          <option v-for="s in seasonOptions" :key="s" :value="s">{{ s }}</option>
+        </select>
         <label for="floatingInput">Сезон</label>
       </div>
     </div>
@@ -183,33 +188,66 @@ function onImageClick(url) {
     </div>
   </form>
 
-  <div v-for="item in filteredFlowerCategories" class="student-item d-flex justify-content-between align-items-center border p-2 mb-2">
-    <div>{{ item.name }} ({{ item.season }})</div>
-    <div v-show="item.image">
+   <div
+    v-for="item in filteredFlowerCategories"
+    :key="item.id"
+    class="d-flex justify-content-between align-items-start border rounded p-3 mb-2"
+  >
+    <div>
+      <div class="fw-bold">{{ item.name }}</div>
+      <div class="small text-muted">Сезон: {{ item.season }}</div>
+      <button
+        class="btn btn-link btn-sm p-0 mt-1"
+        data-bs-toggle="modal"
+        data-bs-target="#flowerCategoryDetailsModal"
+        @click="onCategoryDetailsClick(item)"
+      >Подробнее</button>
+    </div>
+
+    <div class="d-flex flex-column align-items-end gap-2">
       <img
+        v-if="item.image"
         :src="item.image"
-        style="max-height: 60px; cursor: pointer;"
+        style="width: 90px; height: 90px; object-fit: cover; cursor: pointer;"
         @click="onImageClick(item.image)"
         data-bs-toggle="modal"
         data-bs-target="#flowerCategoryImageModal"
       />
-    </div>
-    <div>
-      <button
-        class="btn btn-success me-2"
-        @click="onFlowerCategoryEditClick(item)"
-        data-bs-toggle="modal"
-        data-bs-target="#editFlowerCategoryModal"
-      >
-        <i class="bi bi-pen-fill"></i>
-      </button>
-      <button class="btn btn-danger" @click="onRemoveClick(item)">
-        <i class="bi bi-x"></i>
-      </button>
+
+      <div v-if="canManage" class="d-flex gap-2">
+        <button
+          class="btn btn-success btn-sm"
+          @click="onFlowerCategoryEditClick(item)"
+          data-bs-toggle="modal"
+          data-bs-target="#editFlowerCategoryModal"
+        >
+          <i class="bi bi-pen-fill"></i>
+        </button>
+        <button class="btn btn-danger btn-sm" @click="onRemoveClick(item)">
+          <i class="bi bi-x"></i>
+        </button>
+      </div>
     </div>
   </div>
 
-  <!-- модалка редактирования -->
+  <div class="modal fade" id="flowerCategoryDetailsModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h1 class="modal-title fs-5">{{ detailsCategory.name }}</h1>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-2"><strong>Сезон:</strong> {{ detailsCategory.season }}</p>
+          <p class="mb-0" style="white-space: pre-line">{{ detailsCategory.description }}</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  
   <div class="modal fade" id="editFlowerCategoryModal" tabindex="-1">
     <div class="modal-dialog">
       <div class="modal-content">
@@ -255,7 +293,6 @@ function onImageClick(url) {
     </div>
   </div>
 
-  <!-- модалка просмотра картинки -->
   <div class="modal fade" id="flowerCategoryImageModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
       <div class="modal-content">

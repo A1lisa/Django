@@ -5,8 +5,7 @@ import useProfileStore from "@/stores/profileStore";
 import { storeToRefs } from 'pinia';
 
 const profileStore = useProfileStore();
-//const { isAuthenticated, username, role } = storeToRefs(profileStore);
-const { isAuthenticated, username, role, isCustomer } = storeToRefs(profileStore);
+const { isAuthenticated, username, role, isCustomer, isSuperuser} = storeToRefs(profileStore);
 async function onLogoutButtonCLick() {
   profileStore.logout();
 }
@@ -35,6 +34,9 @@ async function onLogoutButtonCLick() {
         >
           <ul class="navbar-nav">
             <li class="nav-item">
+              <router-link class="nav-link" v-if="!isAuthenticated" to="/register">Регистрация</router-link>
+            </li>
+            <li class="nav-item">
               <router-link class="nav-link" v-if="!isAuthenticated" to="/login">Вход</router-link>
             </li>
             <li class="nav-item">
@@ -44,7 +46,7 @@ async function onLogoutButtonCLick() {
               <router-link class="nav-link" to="/totp">TOTP</router-link>
             </li>
             <li class="nav-item">
-              <router-link class="nav-link" v-if="isAuthenticated" to="/categories">Категории</router-link>
+              <router-link class="nav-link" to="/categories">Категории</router-link>
             </li>
             <li class="nav-item">
               <router-link class="nav-link" v-if="isAuthenticated" to="/orders">Заказы</router-link>
@@ -60,23 +62,10 @@ async function onLogoutButtonCLick() {
             </li>
           </ul>
           <ul class="navbar-nav">
-            <li class="nav-item dropdown">
-              <a
-                class="nav-link dropdown-toggle"
-                href="#"
-                role="button"
-                data-bs-toggle="dropdown"
-                aria-expanded="false"
-              >
-                Пользователь
-              </a>
-              <ul class="dropdown-menu">
-                <li><a class="dropdown-item" href="/admin">Aдминка</a></li>
-              </ul>
-            </li>
+            <li v-if="isSuperuser"><a class="dropdown-item" href="/admin">Aдминка</a></li>
           </ul>
           <div role="search">
-            Приветствие:{{ username }}
+            {{ username }}
             <button
               v-if="isAuthenticated"
               class="btn btn-outline-success"
